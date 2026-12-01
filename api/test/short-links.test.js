@@ -14,7 +14,7 @@ const {
 const { PREVIEW_ROUTE_VERSION } = require('../src/lib/preview-state.js');
 
 const token = state => 'r' + Buffer.from(JSON.stringify(state)).toString('base64url');
-const selectedToken = token({ v: 2, l: 2, sel: [['Shen', 'Teemo']] });
+const selectedToken = token({ v: 2, l: 2, sel: [['DA_19_Ahri', 'DA_Braum19']] });
 
 function memoryStore(initial = []) {
   const rows = new Map(initial.map(row => [row.id, row]));
@@ -168,7 +168,7 @@ test('short share endpoint serves metadata and restores the long token', async (
     `https:\\/\\/preview\\.example\\.test\\/api\\/i\\/${PREVIEW_ROUTE_VERSION}\\/${id}`));
   assert.doesNotMatch(result.body, new RegExp(`api\\/og\\/${selectedToken}`));
   assert.match(result.body, new RegExp(`location\\.replace\\("\\/traits\\/\\?s=${selectedToken}"\\)`));
-  assert.match(result.body, /Shen, Teemo/);
+  assert.match(result.body, /Ahri, Braum/);
 });
 
 test('short-link endpoints reject invalid and missing records', async () => {

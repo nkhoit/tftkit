@@ -32,29 +32,45 @@ test('shared scorer matches shipped DFS rows', () => {
 });
 
 test('shared roster validation rejects impossible boards', () => {
-  assert.match(BoardScore.validateRoster(data, tables, ['Shen', 'Shen'], {
+  const ahri = 'DA_19_Ahri';
+  assert.match(BoardScore.validateRoster(data, tables, [ahri, ahri], {
     size: 2,
   }).error, /duplicate/i);
-  assert.match(BoardScore.validateRoster(data, tables, ['LuxBlossom', 'LuxCoven'], {
-    size: 2,
-  }).error, /Lux/i);
-  assert.match(BoardScore.validateRoster(data, tables, ['Shen'], {
+  assert.match(BoardScore.validateRoster(data, tables, [ahri], {
     size: 8,
   }).error, /slots/i);
   assert.match(BoardScore.validateRoster(data, tables, ['NotAChampion'], {
     size: 2,
   }).error, /unknown/i);
+
+  const forms = {
+    traits: {},
+    champions: [
+      { key: 'form-a', name: 'Form A', cost: 2, traits: [], group: 'shared-form' },
+      { key: 'form-b', name: 'Form B', cost: 2, traits: [], group: 'shared-form' },
+    ],
+  };
+  assert.match(BoardScore.validateRoster(forms, BoardScore.tables(forms),
+    ['form-a', 'form-b'], { size: 2 }).error, /shared-form/);
 });
 
 test('shared validation handles weighted slots and trait points', () => {
-  const validated = BoardScore.validateRoster(data, tables, ['ElderDragon'], {
+  const fixture = {
+    traits: { Example: { key: 'Example', bp: [2], styles: [{ style: 'bronze', min: 2 }] } },
+    champions: [{
+      key: 'weighted', name: 'Weighted', cost: 2, traits: ['Example'],
+      traitPoints: { Example: 2 }, slots: 2,
+    }],
+  };
+  const fixtureTables = BoardScore.tables(fixture);
+  const validated = BoardScore.validateRoster(fixture, fixtureTables, ['weighted'], {
     size: 2,
     emblems: [],
     muted: [],
   });
   assert.equal(validated.error, undefined);
   assert.equal(validated.row.slots, 2);
-  const riftbeast = tables.traitIndex.get('Riftbeast');
+  const example = fixtureTables.traitIndex.get('Example');
   assert.ok(validated.row.active.some(([trait, count]) =>
-    trait === riftbeast && count === 3));
+    trait === example && count === 2));
 });

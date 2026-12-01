@@ -12,16 +12,16 @@ import { launchBrowser, waitFor } from './browser-harness.mjs';
 const CLICK = `(() => {
   const tiles = [...document.querySelectorAll('.u[data-key]')];
   const pick = key => tiles.find(t => t.dataset.key === key);
-  const aph = pick('Aphelios');
+  const aph = pick('DA_Jinx19');
   if (!aph) return { ok: false };
   aph.click(); aph.click();          // none -> required -> carry
-  return { ok: true, value: state.get('Aphelios') };
+  return { ok: true, value: state.get('DA_Jinx19') };
 })()`;
 
 const PROBE = `(() => {
   const rows = [...document.querySelectorAll('#list .comp')];
   const bar = document.getElementById('compBar');
-  const has = r => [...r.querySelectorAll('[data-key]')].some(u => u.dataset.key === 'Aphelios');
+  const has = r => [...r.querySelectorAll('[data-key]')].some(u => u.dataset.key === 'DA_Jinx19');
   return {
     rows: rows.length,
     withCarry: rows.filter(has).length,
@@ -46,7 +46,7 @@ test('a declared carry reaches the solver and appears in every board', { timeout
     }, 120000);
 
     const marked = await session.cdp.evaluate(CLICK);
-    assert.ok(marked.ok, 'Aphelios tile should exist in the pool');
+    assert.ok(marked.ok, 'DA_Jinx19 tile should exist in the pool');
     assert.equal(marked.value, 3, 'two clicks should land on the carry state');
 
     // The comp bar renders after the results paint, so wait for BOTH rather
@@ -64,13 +64,13 @@ test('a declared carry reaches the solver and appears in every board', { timeout
     // this was written), so assert it is pinned into EVERY row.
     assert.equal(seen.withCarry, seen.rows,
       `carry must be pinned into all ${seen.rows} boards, got ${seen.withCarry}`);
-    assert.ok(seen.units.includes('Aphelios'),
+    assert.ok(seen.units.includes('DA_Jinx19'),
       `carry must be in the top board, got: ${seen.units.join(', ')}`);
     assert.equal(seen.pickN, '1 required · 0 excluded',
       'a carry counts as a required unit in the header');
     assert.equal(seen.barHidden, false, 'comp bar shows once a carry exists');
     assert.match(seen.barText, /Building around/);
-    assert.match(seen.barText, /Aphelios/);
+    assert.match(seen.barText, /Jinx/);
   } finally {
     await session.cleanup();
   }

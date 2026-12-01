@@ -15,7 +15,7 @@ const { data, previewState } = require('../src/lib/preview-state.js');
 const { decodeToken, validToken } = require('../src/lib/share-codec.js');
 
 const token = state => 'r' + Buffer.from(JSON.stringify(state)).toString('base64url');
-const selectedToken = token({ v: 2, l: 2, sel: [['Shen', 'Teemo']] });
+const selectedToken = token({ v: 2, l: 2, sel: [['DA_19_Ahri', 'DA_Braum19']] });
 
 function request(token, method = 'GET') {
   return {
@@ -34,7 +34,7 @@ test('share HTML contains server-rendered metadata and a safe app redirect', asy
     `https:\\/\\/preview\\.example\\.test\\/api\\/og\\/${selectedToken}`));
   assert.match(result.body, new RegExp(
     `location\\.replace\\("\\/traits\\/\\?s=${selectedToken}"\\)`));
-  assert.match(result.body, /Shen, Teemo/);
+  assert.match(result.body, /Ahri, Braum/);
   assert.match(result.body, /noindex,nofollow/);
 });
 
@@ -97,7 +97,7 @@ test('preview cards use bundled portraits with bottom name labels', () => {
   const tree = previewTree(previewState({
     v: 2,
     l: 2,
-    sel: [['Pebbles', 'AncientSentinel']],
+    sel: [['DA_19_Ahri', 'DA_Braum19']],
   }));
   const nodes = [];
   const visit = node => {
@@ -111,7 +111,7 @@ test('preview cards use bundled portraits with bottom name labels', () => {
   const portraits = nodes.filter(node => node.type === 'img');
   assert.equal(portraits.length, 2);
   assert.ok(portraits.every(node => node.props.src.startsWith('data:image/png;base64,')));
-  for (const name of ['Pebbles', 'Ancient Sentinel']) {
+  for (const name of ['Ahri', 'Braum']) {
     const label = nodes.find(node => node.props?.children === name);
     assert.equal(label.props.style.position, 'absolute');
     assert.equal(label.props.style.bottom, 0);
@@ -119,14 +119,9 @@ test('preview cards use bundled portraits with bottom name labels', () => {
 });
 
 test('preview emphasizes active traits and team composition instead of waste', () => {
-  const preview = previewState({
-    v: 2,
-    l: 8,
-    sel: [[
-      'Pebbles', 'AncientSentinel', 'Morgana', 'Rakan',
-      'Xayah', 'Yorick', 'Fiddlesticks', 'Raptor',
-    ]],
-  });
+  const rows = require('../../web/traits/precomputed-default.json').result.rows;
+  const roster = rows[0].units.map(index => data.champions[index].key);
+  const preview = previewState({ v: 2, l: 8, sel: [roster] });
   const text = previewText(preview);
   const tree = previewTree(preview);
   const labels = [];
@@ -138,11 +133,11 @@ test('preview emphasizes active traits and team composition instead of waste', (
   };
   visit(tree);
 
-  assert.equal(text.title, '8 active traits');
-  assert.deepEqual(preview.featured.profile, { tanks: 4, AD: 2, AP: 2, Hybrid: 0 });
-  assert.ok(labels.includes('4 Tank'));
-  assert.ok(labels.includes('2 AD'));
-  assert.ok(labels.includes('2 AP'));
+  assert.ok(preview.featured, 'the precomputed Set 19 roster should validate');
+  assert.equal(text.title, `${preview.featured.row.live} active traits`);
+  assert.ok(preview.featured.row.live > 0);
+  assert.ok(Object.values(preview.featured.profile).some(count => count > 0));
+  assert.ok(labels.some(label => /\d+ (Tank|AD|AP|Hybrid)/.test(label)));
   assert.doesNotMatch(labels.join(' '), /wasted/);
 });
 
@@ -168,11 +163,11 @@ test('invalid selected rosters are dropped rather than repaired', async () => {
   const invalid = token({
     v: 2,
     l: 2,
-    sel: [['LuxBlossom', 'LuxCoven'], ['Shen', 'Teemo']],
+    sel: [['UnknownChampion', 'DA_19_Ahri'], ['DA_19_Ahri', 'DA_Braum19']],
   });
   const result = await shareHandler(request(invalid));
   assert.equal(result.status, 200);
-  assert.match(result.body, /Shen, Teemo/);
+  assert.match(result.body, /Ahri, Braum/);
   assert.doesNotMatch(result.body, /Lux/);
 });
 

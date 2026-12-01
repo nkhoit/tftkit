@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Diff patch-note values against the built data so drift is caught, not assumed.
+"""Diff legacy Set 18 patch-note values against a Set 18 data build.
 
-Patch notes are the only first-party numbers we get for Set 18 while the PBE
-bins ship placeholders, so they are the accuracy oracle for the LoLChess scrape.
+Set 19 uses Riot Data Dragon and does not inherit the Set 18 patch-note audit.
 """
 import argparse, glob, json, os, re, sys
 
@@ -35,6 +34,9 @@ def main():
 
     with open(args.data, encoding="utf-8") as f:
         d = json.load(f)
+    if d.get("set") not in (None, "set18"):
+        print(f"Skipping Set 18 patch-note checks for {d.get('set')} data.")
+        return 0
     ch = {c["name"]: c for c in d["champions"]}
     ch.update({c["key"]: c for c in d["champions"]})
     traits = {}

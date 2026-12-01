@@ -14,7 +14,7 @@ const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 
 const SHEET = `(() => {
   const tile = [...document.querySelectorAll('.u[data-key]')]
-    .find(t => t.dataset.key === 'Aphelios');
+    .find(t => t.dataset.key === 'DA_Jinx19');
   if (!tile) return { ok: false };
   tile.click();
   const foot = document.querySelector('.sheetfoot');
@@ -31,13 +31,13 @@ const TAP = `(() => {
   const b = document.querySelector('[data-act="cry"]');
   if (!b) return { ok: false };
   b.click();
-  return { ok: true, value: state.get('Aphelios') };
+  return { ok: true, value: state.get('DA_Jinx19') };
 })()`;
 
 const PROBE = `(() => {
   const rows = [...document.querySelectorAll('#list .comp')];
   const bar = document.getElementById('compBar');
-  const has = r => [...r.querySelectorAll('[data-key]')].some(u => u.dataset.key === 'Aphelios');
+  const has = r => [...r.querySelectorAll('[data-key]')].some(u => u.dataset.key === 'DA_Jinx19');
   return {
     rows: rows.length,
     withCarry: rows.filter(has).length,
@@ -84,7 +84,7 @@ test('a phone can declare a carry through the unit sheet', { timeout: 300000 }, 
     assert.equal(seen.withCarry, seen.rows,
       `carry must be pinned into all ${seen.rows} boards, got ${seen.withCarry}`);
     assert.match(seen.barText, /Building around/);
-    assert.match(seen.barText, /Aphelios/);
+    assert.match(seen.barText, /Jinx/);
   } finally {
     await session.cleanup();
   }
