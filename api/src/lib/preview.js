@@ -113,7 +113,10 @@ function portraitSource(champion) {
 }
 
 function previewTree(preview) {
-  const costColors = ['#9aa4b2', '#2dd4a7', '#60a5fa', '#c084fc', '#fbbf24'];
+  const costColors = {
+    1: '#9aa4b2', 2: '#2dd4a7', 3: '#60a5fa', 4: '#c084fc',
+    5: '#fbbf24', 7: '#7dd3fc',
+  };
   const card = champion => {
     const name = champion.name.replace(/([a-z])([A-Z])/g, '$1 $2');
     return {
@@ -121,7 +124,7 @@ function previewTree(preview) {
       props: {
         style: {
           display: 'flex', width: 122, height: 122, borderRadius: 14,
-          border: `4px solid ${costColors[champion.cost - 1] || '#9aa4b2'}`,
+          border: `4px solid ${costColors[champion.cost] || '#9aa4b2'}`,
           position: 'relative', overflow: 'hidden', background: '#1b2130',
         },
         children: [

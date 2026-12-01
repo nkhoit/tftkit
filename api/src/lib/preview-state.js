@@ -35,7 +35,8 @@ function teamProfile(champions) {
   for (const champion of champions) {
     const role = champion.role || '';
     if (role.endsWith('Tank')) profile.tanks++;
-    else if (champion.traits.includes('Adaptor') || role.startsWith('Hybrid')) profile.Hybrid++;
+    else if ((data.set === 'set18' && champion.traits.includes('Adaptor'))
+      || role.startsWith('Hybrid')) profile.Hybrid++;
     else if (role.startsWith('AD')) profile.AD++;
     else if (role.startsWith('AP')) profile.AP++;
   }

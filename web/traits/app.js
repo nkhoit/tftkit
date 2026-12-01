@@ -74,7 +74,7 @@ const state = new Map();          // champ key -> 0 none / 1 required / 2 exclud
 // A Map keeps insertion order, so the section reads in the order things were
 // picked rather than reshuffling on every re-render.
 const selectedComps = new Map();
-const costOn = new Set([1, 2, 3, 4, 5]);
+const costOn = new Set();
 const emblems = [];               // trait keys
 const reqTraits = [];             // [{key, n}] — trait floors, e.g. Invoker 4
 const muted = new Set();          // trait keys that still show but earn no score or waste
@@ -378,6 +378,12 @@ async function deviceCacheSet(key, result) {
   await pruneDeviceCache(db);
 }
 
+function allCosts() {
+  return [...new Set((DB?.champions || []).map(champion => champion.cost))]
+    .filter(cost => Number.isInteger(cost) && cost > 0)
+    .sort((a, b) => a - b);
+}
+
 function filterable(t) { return Number.isFinite(scoreFloor(t)); }
 
 function effortSettings() {
@@ -396,7 +402,7 @@ function updateRefineButton() {
 function resetSearchState() {
   for (const key of state.keys()) state.set(key, 0);
   costOn.clear();
-  for (let cost = 1; cost <= 5; cost++) costOn.add(cost);
+  for (const cost of allCosts()) costOn.add(cost);
   emblems.length = 0;
   reqTraits.length = 0;
   muted.clear();
@@ -437,7 +443,9 @@ function sharedSearchState() {
   if (excludedGroups.size) shared.xg = [...excludedGroups].sort();
 
   const costs = [...costOn].sort((a, b) => a - b);
-  if (costs.length !== 5 || costs.some((cost, index) => cost !== index + 1)) {
+  const defaults = allCosts();
+  if (costs.length !== defaults.length
+      || costs.some((cost, index) => cost !== defaults[index])) {
     shared.c = costs;
   }
 
@@ -512,8 +520,9 @@ function applySharedSearchState(shared) {
 
   if (Array.isArray(shared.c)) {
     costOn.clear();
+    const availableCosts = new Set(allCosts());
     for (const cost of shared.c) {
-      if (Number.isInteger(cost) && cost >= 1 && cost <= 5) costOn.add(cost);
+      if (Number.isInteger(cost) && availableCosts.has(cost)) costOn.add(cost);
     }
   }
 
@@ -905,7 +914,7 @@ function queueMainSolver(message) {
 function ensureSolver() {
   if (solverBroken || solverWorker) return;
   try {
-    solverWorker = new Worker('solver-worker.js?v=milp-hybrid-v9');
+    solverWorker = new Worker('solver-worker.js?v=set19-16.23.1');
   } catch (err) {
     failMainSolver(String(err && err.message || err));
     return;
@@ -978,8 +987,8 @@ function ensureWorkers(count, mode, callback) {
   let started = 0;
   for (let i = 0; i < count; i++) {
     const script = mode === 'local'
-      ? 'local-worker.js?v=milp-hybrid-v9'
-      : 'worker.js?v=milp-hybrid-v9';
+      ? 'local-worker.js?v=set19-16.23.1'
+      : 'worker.js?v=set19-16.23.1';
     const worker = new Worker(script);
     worker.onmessage = event => {
       if (epoch !== workerEpoch) return;
@@ -1032,7 +1041,7 @@ function loadData() {
       `${db.champions.length} units · ` +
       `<span title="${nTr - nUniq} you can build around, ` +
       `${nUniq} tied to a specific champion">${nTr} traits</span>` +
-      (db.note ? ` <span class="tag" title="Data build ${build} — ${db.note}">PBE</span>` : '');
+      (db.note ? ` <span class="tag" title="Data build ${build} — ${db.note}">SOURCES</span>` : '');
     $('pool').innerHTML = ''; $('costs').innerHTML = '';
     buildCosts(); buildEmblemGrid();
     buildTraitGrid(); updPickN();
@@ -1217,7 +1226,7 @@ function finishSearch() {
 // ---------- controls ----------
 function buildCosts() {
   const el = $('costs');
-  for (let c = 1; c <= 5; c++) {
+  for (const c of allCosts()) {
     const b = document.createElement('div');
     b.className = 'cbtn on'; b.textContent = c + '\u00A0★';
     b.dataset.cost = c;
@@ -1403,8 +1412,11 @@ function addUnit(el, c, group) {
     d.dataset.group = group;
     d.dataset.search = (c.name + ' ' + c.traits.map(t => DB.traits[t]?.name || t).join(' ')).toLowerCase();
     d.title = c.name + ' — ' + c.traits.map(t => DB.traits[t]?.name || t).join(', ');
+    const unlockBadge = c.unlock?.desc
+      ? '<span class="unlockbadge" title="Unlock condition in unit details">Unlock</span>'
+      : '';
     d.innerHTML = `<img loading="lazy" src="${c.icon}" alt="">
-      ${portraitRoleBadge(c)}<span class="cst c${c.cost}">${c.cost}</span><span class="nm">${c.name}</span>`;
+      ${portraitRoleBadge(c)}${unlockBadge}<span class="cst c${c.cost}">${c.cost}</span><span class="nm">${c.name}</span>`;
     const value = isGroupExcluded(c) ? 2 : (state.get(c.key) || 0);
     d.classList.toggle('req', value === 1 || value === 3);
     d.classList.toggle('carry', value === 3);
@@ -1504,7 +1516,7 @@ function activeChips() {
     const label = (n > 1 ? n + '\u00D7 ' : '') + t.name + ' emblem';
     out.push(chipHtml('emblem', key, label, t.icon, 'emb'));
   }
-  for (let c = 1; c <= 5; c++)
+  for (const c of allCosts())
     if (!costOn.has(c)) out.push(chipHtml('cost', c, 'no ' + c + '\u2605', '', 'off'));
   const size = +$('size').value;
   if (size !== DEFAULT_SIZE) out.push(chipHtml('size', size, size + ' units', '', 'num'));
@@ -1696,7 +1708,7 @@ $('share').onclick = async () => {
 function clearAllFilters() {
   for (const k of state.keys()) state.set(k, 0);
   costOn.clear();
-  for (let cost = 1; cost <= 5; cost++) costOn.add(cost);
+  for (const cost of allCosts()) costOn.add(cost);
   for (const button of $('costs').children) button.classList.add('on');
   $('size').value = DEFAULT_SIZE;
   $('sizeV').textContent = DEFAULT_SIZE;
@@ -1866,6 +1878,12 @@ function abilityText(text) {
     .join('');
 }
 
+function escapeHtml(text) {
+  return String(text || '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[char]);
+}
+
 function cleanText(s) {
   if (!s) return '';
   return s
@@ -1949,13 +1967,21 @@ function unitCard(key) {
     return `<span class="cch">${t?.icon ? `<img src="${t.icon}">` : ''}${t?.name || k}</span>`;
   }).join('');
   const role = roleBadge(c.role);
+  const unlockDesc = c.unlock?.desc
+    ? String(c.unlock.desc).replace(/<br\s*\/?\s*>/gi, ' ')
+      .replace(/<[^>]*>/g, '').replace(/%i:\w+%/gi, '')
+      .replace(/\s+/g, ' ').trim()
+    : '';
+  const unlock = unlockDesc
+    ? `<div class="cunlock"><b>In-game unlock</b><span>${escapeHtml(unlockDesc)}</span></div>`
+    : '';
   // Mana reads as a cost, not a transition: 0/45 means "needs 45, starts at 0".
   const mana = c.mana
     ? `<div class="cstat"><span>Mana</span><b>${c.mana.start}/${c.mana.max}</b></div>` : '';
   const a = c.ability;
   const ability = a
     ? `<div class="cab"><b>${a.name}</b></div>${abilityDescription(a)}`
-    : `<p class="cnote">No ability text in the PBE data for this unit.</p>`;
+    : `<p class="cnote">No ability text is available for this unit.</p>`;
   // Stats come from the raw character bins. Any given unit can be missing a
   // field (Kayle has no baseDamage -- she transforms), so each row is dropped
   // rather than printed as "undefined".
@@ -1983,7 +2009,7 @@ function unitCard(key) {
   const stats = body ? `<div class="cstats">${body}</div>` : '';
   return `<div class="chd">${c.icon ? `<img class="sq" src="${c.icon}">` : ''}
       <div><b>${c.name}</b><span class="csub k${c.cost}">${c.cost} cost</span></div></div>
-    <div class="cchs">${traits}</div>${role}${stats}${ability}`;
+    <div class="cchs">${traits}</div>${role}${unlock}${stats}${ability}`;
 }
 
 // ---------- touch info sheet ----------
@@ -2436,7 +2462,7 @@ function failUpgrade(message) {
 function ensureUpgradeWorker() {
   if (upgradeWorker || !upgradeState) return;
   try {
-    upgradeWorker = new Worker('solver-worker.js?v=milp-hybrid-v9');
+    upgradeWorker = new Worker('solver-worker.js?v=set19-16.23.1');
   } catch (error) {
     failUpgrade(String(error && error.message || error));
     return;
@@ -2726,6 +2752,8 @@ const PREVIEW_ICON = `<svg class="previewicon" viewBox="0 0 20 20" aria-hidden="
 </svg>`;
 
 function copyCodeButton(units) {
+  if (!DB?.teamPlannerSet || units.some(index =>
+    !Number.isInteger(DB.champions[index]?.teamPlannerCode))) return '';
   return `<button type="button" class="copycode" data-units="${units.join(',')}" ` +
     `data-tip="Copy TFT Team Planner code" aria-label="Copy TFT Team Planner code">${COPY_CODE_ICON}</button>`;
 }
@@ -2737,9 +2765,11 @@ function portraitRoleBadge(champion) {
     kind = 'tank';
     label = 'Tank';
     icons = statIcon('scaleArmor');
-  } else if (champion.traits.includes('Adaptor') || role.startsWith('Hybrid')) {
+  } else if ((DB?.set === 'set18' && champion.traits.includes('Adaptor'))
+      || role.startsWith('Hybrid')) {
     kind = 'dual';
-    label = champion.traits.includes('Adaptor') ? 'Adaptor: AD or AP' : 'Hybrid: AD and AP';
+    label = DB?.set === 'set18' && champion.traits.includes('Adaptor')
+      ? 'Adaptor: AD or AP' : 'Hybrid: AD and AP';
     icons = statIcon('scaleAD') + statIcon('scaleAP');
   } else if (role.startsWith('AD')) {
     kind = 'ad';
@@ -2769,7 +2799,8 @@ function teamProfile(units, compact = false) {
     const champion = DB.champions[index];
     const role = champion.role || '';
     if (role.endsWith('Tank')) counts.tanks++;
-    else if (champion.traits.includes('Adaptor') || role.startsWith('Hybrid')) counts.Hybrid++;
+    else if ((DB.set === 'set18' && champion.traits.includes('Adaptor'))
+      || role.startsWith('Hybrid')) counts.Hybrid++;
     else if (role.startsWith('AD')) counts.AD++;
     else if (role.startsWith('AP')) counts.AP++;
   }
