@@ -13,12 +13,14 @@ test('the application ships the current Set 19 roster', () => {
   const data = JSON.parse(read('web/traits/data.json'));
   const html = read('web/traits/index.html');
   const app = read('web/traits/app.js');
+  const selection = read('web/traits/set-selection.js');
   const css = read('web/traits/style.css');
   const readme = read('README.md');
 
   assert.equal(data.set, 'set19');
   assert.equal(data.teamPlannerSet, null);
-  assert.match(html, /Set 19 · Prismatic Tour/);
+  assert.match(selection, /default: '19'/);
+  assert.match(selection, /Set 19 · Prismatic Tour/);
   assert.match(html, /id="effort"/);
   assert.match(html, /id="refine"/);
   assert.match(html, /id="share"/);
@@ -162,10 +164,11 @@ test('v7 assets revalidate without weakening immutable vendor caching', () => {
   const config = JSON.parse(read('staticwebapp.config.json'));
   const routes = config.routes.map(route => route.route);
 
-  assert.match(html, /style\.css\?v=set19-16.23.1/);
+  assert.match(html, /style\.css\?v=coexist-2/);
   assert.match(html, /search-utils\.js\?v=set19-16.23.1/);
   assert.match(html, /solver-scheduler\.js\?v=set19-16.23.1/);
-  assert.match(html, /app\.js\?v=set19-16.23.1/);
+  assert.match(html, /app\.js\?v=coexist-2/);
+  assert.match(html, /set-selection\.js\?v=coexist-2/);
   assert.match(app, /solver-worker\.js\?v=set19-16.23.1/);
   assert.ok(routes.indexOf('/traits/vendor/*') < routes.indexOf('/traits/*'));
   assert.equal(

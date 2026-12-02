@@ -186,7 +186,7 @@ function previewTree(preview) {
             style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
             children: [
               { type: 'div', props: { style: { fontSize: 48, fontWeight: 700 }, children: 'TFTKIT' } },
-              { type: 'div', props: { style: { fontSize: 25, color: '#4ade80' }, children: 'Trait Explorer' } },
+              { type: 'div', props: { style: { fontSize: 25, color: '#4ade80' }, children: `Trait Explorer · Set ${preview.set}` } },
             ],
           },
         },

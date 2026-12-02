@@ -11,7 +11,7 @@ test('every level odds row sums to exactly 100%', () => {
 });
 
 test('pool constants match the Set 18 roster in data.json', () => {
-  const data = require('./fixtures/set18-data.json');
+  const data = require('../web/traits/sets/18/data.json');
   // The shop treats Lux's nine Origin forms as one champion, so collapse by
   // `group` before counting -- otherwise 5-costs look like 18 types, not 10.
   const seen = new Set();

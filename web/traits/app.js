@@ -1,5 +1,8 @@
 // app.js — TFT Trait Explorer
 let DB = null, W = [], dataReady = false, workersReady = false, workerMode = null;
+let ACTIVE_SET = null;
+let initialSharedState = null;
+let initialShareInvalid = false;
 let reqId = 0, pending = false, workerEpoch = 0, searchGeneration = 0;
 let inbox = [];                   // shard results for the in-flight request
 // Mid-flight snapshots, keyed by worker, so a shard's newer snapshot replaces
@@ -69,6 +72,73 @@ const UPGRADE_READY_TIMEOUT_MS = 20000;
 const UPGRADE_SOLVE_WATCHDOG_MS = UPGRADE_SOLVER_BUDGET_MS + 5000;
 
 const $ = id => document.getElementById(id);
+
+function populateSetSelector() {
+  const selector = $('setSelector');
+  selector.replaceChildren(...SetSelection.REGISTRY.sets.map(set => {
+    const option = document.createElement('option');
+    option.value = set.id;
+    option.textContent = set.name;
+    return option;
+  }));
+}
+populateSetSelector();
+
+function availableStorage() {
+  try { return window.localStorage; } catch { return null; }
+}
+
+function resolveInitialSet(search, payload = null) {
+  return SetSelection.resolve(search, payload, availableStorage());
+}
+
+function setSelectorLabel(setId = ACTIVE_SET) {
+  const selector = $('setSelector');
+  if (selector && setId) selector.value = setId;
+}
+
+async function prepareInitialSet() {
+  const url = new URL(location.href);
+  const token = url.searchParams.get('s');
+  if (token) {
+    try {
+      initialSharedState = await ShareState.decode(token);
+    } catch (error) {
+      initialShareInvalid = true;
+      console.warn('Ignoring invalid shared search.', error);
+    }
+  }
+  ACTIVE_SET = resolveInitialSet(url.search, initialSharedState);
+  SetSelection.remember(availableStorage(), ACTIVE_SET);
+  setSelectorLabel();
+}
+
+function navigateToSet(setId, shared = true) {
+  if (setId === ACTIVE_SET || !['18', '19'].includes(setId)) return;
+  const url = new URL(location.href);
+  if (setId === '19') url.searchParams.delete('set');
+  else url.searchParams.set('set', setId);
+  url.searchParams.delete('s');
+  SetSelection.remember(availableStorage(), setId);
+  if (shared && dataReady) {
+    const sharedState = sharedSearchState();
+    sharedState.set = setId;
+    void ShareState.encode(sharedState).then(token => {
+      url.searchParams.set('s', token);
+      location.assign(url);
+    }).catch(error => {
+      console.error('Could not preserve the current search while changing sets.', error);
+      location.assign(url);
+    });
+  } else {
+    location.assign(url);
+  }
+}
+
+$('setSelector').addEventListener('change', event => {
+  navigateToSet(event.target.value);
+});
+
 const state = new Map();          // champ key -> 0 none / 1 required / 2 excluded
 // Comps the user set aside, keyed by roster signature -> the full row object.
 // A Map keeps insertion order, so the section reads in the order things were
@@ -267,7 +337,7 @@ async function showPrecomputedLanding() {
   const version = `${algorithmVersion}:${DB.builtAt || DB.gameBuild || DB.set}`;
   const key = searchCacheKey(version, opts);
   try {
-    const response = await fetch('precomputed-default.json', { cache: 'no-cache' });
+    const response = await fetch(`sets/${ACTIVE_SET}/precomputed-default.json`, { cache: 'no-cache' });
     if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
     const snapshot = await response.json();
     if (generation !== searchGeneration) return true;
@@ -424,7 +494,7 @@ function resetSearchState() {
 }
 
 function sharedSearchState() {
-  const shared = { v: SHARE_SCHEMA_VERSION };
+  const shared = { v: SHARE_SCHEMA_VERSION, set: ACTIVE_SET };
   const level = +$('size').value;
   const waste = +$('waste').value;
   if (level !== DEFAULT_LEVEL) shared.l = level;
@@ -603,11 +673,18 @@ function refreshSearchControls() {
 }
 
 function isDefaultSharedState(shared) {
-  return Object.keys(shared).length === 1;
+  return Object.keys(shared).every(key => key === 'v' || key === 'set')
+    && (!shared.set || shared.set === SetSelection.DEFAULT_SET);
+}
+
+function applySetToUrl(url) {
+  if (ACTIVE_SET === SetSelection.DEFAULT_SET) url.searchParams.delete('set');
+  else url.searchParams.set('set', ACTIVE_SET);
 }
 
 async function shareUrl(shared = sharedSearchState()) {
   const url = new URL(location.href);
+  applySetToUrl(url);
   if (isDefaultSharedState(shared)) {
     url.searchParams.delete('s');
   } else {
@@ -679,6 +756,17 @@ async function syncSearchUrl(generation) {
 
 async function restoreSharedSearch() {
   const url = new URL(location.href);
+  if (initialShareInvalid) {
+    url.searchParams.delete('s');
+    history.replaceState(null, '', url);
+    initialShareInvalid = false;
+    return;
+  }
+  if (initialSharedState) {
+    applySharedSearchState(initialSharedState);
+    initialSharedState = null;
+    return;
+  }
   const token = url.searchParams.get('s');
   if (!token) return;
   try {
@@ -800,7 +888,18 @@ async function restoreSavedEntry(id) {
   const saved = savedSearches.find(entry => entry.id === id);
   if (!saved) return;
   try {
-    applySharedSearchState(await ShareState.decode(saved.token));
+    const shared = await ShareState.decode(saved.token);
+    const targetSet = SetSelection.payloadSet(shared);
+    if (targetSet !== ACTIVE_SET) {
+      const url = new URL(location.href);
+      if (targetSet === SetSelection.DEFAULT_SET) url.searchParams.delete('set');
+      else url.searchParams.set('set', targetSet);
+      url.searchParams.set('s', saved.token);
+      SetSelection.remember(availableStorage(), targetSet);
+      location.assign(url);
+      return;
+    }
+    applySharedSearchState(shared);
     refreshSearchControls();
     $('savedMenu').open = false;
     run(true);
@@ -1026,7 +1125,7 @@ function loadData() {
   poolView = 'cost';
   $('status').textContent = 'loading data…';
   $('list').innerHTML = '';
-  return fetch('data.json', { cache: 'no-cache' }).then(r => {
+  return fetch(`sets/${ACTIVE_SET}/data.json`, { cache: 'no-cache' }).then(r => {
     if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
     return r.json();
   }).then(async db => {
@@ -1041,7 +1140,8 @@ function loadData() {
       `${db.champions.length} units · ` +
       `<span title="${nTr - nUniq} you can build around, ` +
       `${nUniq} tied to a specific champion">${nTr} traits</span>` +
-      (db.note ? ` <span class="tag" title="Data build ${build} — ${db.note}">SOURCES</span>` : '');
+      (db.note ? ` <span class="tag" title="Data build ${build} — ${db.note}">SOURCES · SET ${ACTIVE_SET}</span>` : '');
+    setSelectorLabel(ACTIVE_SET);
     $('pool').innerHTML = ''; $('costs').innerHTML = '';
     buildCosts(); buildEmblemGrid();
     buildTraitGrid(); updPickN();
@@ -1055,7 +1155,12 @@ function loadData() {
   }).catch(e => { $('status').textContent = 'data load failed: ' + e; });
 }
 
-loadData();
+async function boot() {
+  await prepareInitialSet();
+  await loadData();
+}
+
+void boot();
 
 function onWorker(e) {
   const m = e.data;

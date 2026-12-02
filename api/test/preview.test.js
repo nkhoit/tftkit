@@ -15,7 +15,9 @@ const { data, previewState } = require('../src/lib/preview-state.js');
 const { decodeToken, validToken } = require('../src/lib/share-codec.js');
 
 const token = state => 'r' + Buffer.from(JSON.stringify(state)).toString('base64url');
-const selectedToken = token({ v: 2, l: 2, sel: [['DA_19_Ahri', 'DA_Braum19']] });
+const selectedToken = token({
+  v: 2, set: '19', l: 2, sel: [['DA_19_Ahri', 'DA_Braum19']],
+});
 
 function request(token, method = 'GET') {
   return {
@@ -85,6 +87,26 @@ test('bundled fallback is a 1200x630 PNG', () => {
   assert.equal(png.readUInt32BE(20), 630);
 });
 
+test('preview rendering is set-aware and legacy payloads resolve to Set 18', async () => {
+  const set18 = previewState({
+    v: 2, l: 2, sel: [['Akali', 'Camille']],
+  });
+  const set19 = previewState({
+    v: 2, set: '19', l: 2, sel: [['DA_19_Ahri', 'DA_Braum19']],
+  });
+  assert.equal(set18.set, '18');
+  assert.equal(set18.featured?.champions.map(champion => champion.name).join(', '), 'Akali, Camille');
+  assert.equal(set19.set, '19');
+  assert.equal(set19.featured?.champions.map(champion => champion.name).join(', '), 'Ahri, Braum');
+  const legacyToken = token({ v: 2, l: 2, sel: [['Akali', 'Camille']] });
+  const legacyResponse = await shareHandler(request(legacyToken));
+  assert.equal(legacyResponse.status, 200);
+  assert.match(legacyResponse.body, /Akali, Camille/);
+  const legacyImage = await ogHandler(request(legacyToken));
+  assert.equal(legacyImage.status, 200);
+  assert.equal(Buffer.from(legacyImage.body).subarray(1, 4).toString(), 'PNG');
+});
+
 test('every champion has a bundled preview portrait', () => {
   const portraitDir = path.join(__dirname, '..', 'assets', 'champions');
   for (const champion of data.champions) {
@@ -96,6 +118,7 @@ test('every champion has a bundled preview portrait', () => {
 test('preview cards use bundled portraits with bottom name labels', () => {
   const tree = previewTree(previewState({
     v: 2,
+    set: '19',
     l: 2,
     sel: [['DA_19_Ahri', 'DA_Braum19']],
   }));
@@ -121,7 +144,7 @@ test('preview cards use bundled portraits with bottom name labels', () => {
 test('preview emphasizes active traits and team composition instead of waste', () => {
   const rows = require('../../web/traits/precomputed-default.json').result.rows;
   const roster = rows[0].units.map(index => data.champions[index].key);
-  const preview = previewState({ v: 2, l: 8, sel: [roster] });
+  const preview = previewState({ v: 2, set: '19', l: 8, sel: [roster] });
   const text = previewText(preview);
   const tree = previewTree(preview);
   const labels = [];
@@ -162,6 +185,7 @@ test('v1 tokens remain valid and render a generic preview', async () => {
 test('invalid selected rosters are dropped rather than repaired', async () => {
   const invalid = token({
     v: 2,
+    set: '19',
     l: 2,
     sel: [['UnknownChampion', 'DA_19_Ahri'], ['DA_19_Ahri', 'DA_Braum19']],
   });
@@ -173,6 +197,12 @@ test('invalid selected rosters are dropped rather than repaired', async () => {
 
 test('API generated scoring files match the browser sources', () => {
   const root = path.resolve(__dirname, '..', '..');
+  for (const setId of ['18', '19']) {
+    assert.equal(
+      fs.readFileSync(path.join(root, 'api', 'generated', 'sets', setId, 'data.json'), 'utf8'),
+      fs.readFileSync(path.join(root, 'web', 'traits', 'sets', setId, 'data.json'), 'utf8'),
+      `Set ${setId} generated data drifted from its browser source`);
+  }
   for (const file of ['search-utils.js', 'board-score.js', 'data.json']) {
     assert.equal(
       fs.readFileSync(path.join(root, 'api', 'generated', file), 'utf8'),

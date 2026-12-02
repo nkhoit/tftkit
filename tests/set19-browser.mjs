@@ -32,13 +32,16 @@ test('Set 19 cost-seven filter works and mobile pages render',
       });
       await waitFor(() => session.cdp.evaluate(
         `document.querySelector('.setname')?.textContent.includes('Set 19')`));
+      await session.cdp.call('Runtime.evaluate', {
+        expression: `localStorage.removeItem('tftkit:last-set')`,
+      });
       const home = await session.cdp.evaluate(`({
         set: document.querySelector('.setname').textContent,
-        retiredCards: [...document.querySelectorAll('a.card')]
-          .filter(card => /Roll Odds|Coven/i.test(card.innerText)).length,
+        set18Tools: [...document.querySelectorAll('a.card.secondary')]
+          .filter(card => /Set 18 tool/i.test(card.innerText)).length,
       })`);
-      assert.match(home.set, /Prismatic Tour/);
-      assert.equal(home.retiredCards, 0);
+      assert.match(home.set, /Set 19 · Prismatic Tour/);
+      assert.equal(home.set18Tools, 2);
       const landingScreenshot = await saveScreenshot(session, 'tft19-landing-mobile.png');
 
       await session.cdp.call('Page.navigate', {

@@ -16,7 +16,7 @@ from sets import set19 as CONFIG
 
 HERE = Path(__file__).resolve().parent
 CACHE = Path(os.environ.get("TMPDIR") or tempfile.gettempdir()) / "tft19-cache"
-DEFAULT_OUT = HERE / "web" / "traits" / "data.json"
+DEFAULT_OUT = HERE / "web" / "traits" / "sets" / "19" / "data.json"
 
 
 def _timestamp():
@@ -588,6 +588,16 @@ def build(out_path=None):
             if path.exists():
                 path.unlink()
         raise
+    if out == DEFAULT_OUT.resolve():
+        # Preserve the old Set 19 top-level data paths for tests and external
+        # scripts; the application and API use the explicit per-set folders.
+        compatibility = HERE / "web" / "traits"
+        for source_path, target_path in (
+                (out, compatibility / "data.json"),
+                (precomputed, compatibility / "precomputed-default.json")):
+            alias_tmp = target_path.with_suffix(target_path.suffix + ".tmp")
+            alias_tmp.write_bytes(source_path.read_bytes())
+            os.replace(alias_tmp, target_path)
     print(f"wrote {out}: {len(champions)} champions, {len(traits)} traits")
     return data
 

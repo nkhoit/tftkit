@@ -6,13 +6,13 @@ This stitches:
   - CommunityDragon trait breakpoints + display names
   - CommunityDragon champion stats, abilities, and icons
 
-Usage: python3 build_set.py --set N [--out web/traits/data.json]
+Usage: python3 build_set.py --set N [--out path]
 """
 import argparse, json, os, re, sys, urllib.request, urllib.error, datetime, hashlib, concurrent.futures, html, tempfile
 import subprocess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "web", "traits", "data.json")
+OUT = os.path.join(HERE, "web", "traits", "sets", "18", "data.json")
 UA = {"User-Agent": "Mozilla/5.0 (kuro-tft-perfect)"}
 PBE = "https://raw.communitydragon.org/pbe"
 CD_TFT = PBE + "/cdragon/tft/en_us.json"
