@@ -709,22 +709,21 @@ function renderCollabSheet() {
   }
   $('collabChampions').replaceChildren(...tiles);
   function buildCollabChampion(champion) {
+    // Same tile as the main unit picker (cost border, role badge, padlock, name),
+    // but keyed with data-collab-key so required/excluded state never touches it.
+    const picked = collabTaps.has(champion.key);
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = `collab-champ${collabTaps.has(champion.key) ? ' selected' : ''}`;
-    button.dataset.key = champion.key;
-    button.setAttribute('aria-pressed', String(collabTaps.has(champion.key)));
+    button.className = `u b${champion.cost} collab-champ${picked ? ' picked' : ''}`;
+    button.dataset.collabKey = champion.key;
+    button.setAttribute('aria-pressed', String(picked));
     button.title = `${champion.name} · ${champion.cost} cost`;
-    const image = document.createElement('img');
-    image.src = champion.icon;
-    image.alt = '';
-    image.className = `b${champion.cost}`;
-    const label = document.createElement('span');
-    label.textContent = champion.name;
-    const cost = document.createElement('span');
-    cost.className = `collab-cost c${champion.cost}`;
-    cost.textContent = champion.cost;
-    button.append(image, label, cost);
+    // Eager: same URLs as the main picker (already cached), and lazy images in
+    // a closed dialog never finish, which stalls "all portraits loaded" checks.
+    button.innerHTML = `<img src="${champion.icon}" alt="">` +
+      portraitRoleBadge(champion) +
+      cornerBadges(champion.unlock?.desc ? unlockBadgeHtml() : '') +
+      `<span class="nm">${champion.name}</span>`;
     button.addEventListener('click', () => {
       if (collabTaps.has(champion.key)) collabTaps.delete(champion.key);
       else collabTaps.add(champion.key);
@@ -767,16 +766,12 @@ function buildCollabGroupRow(group, highlight) {
   label.textContent = group.label;
   const portraits = document.createElement('span');
   portraits.className = 'portraits';
-  for (const key of group.champions) {
-    const champion = roster.get(key);
-    if (!champion) continue;
-    const image = document.createElement('img');
-    image.src = champion.icon;
-    image.alt = champion.name;
-    image.className = `b${champion.cost}`;
-    image.title = `${champion.name} · ${champion.cost} cost`;
-    portraits.appendChild(image);
-  }
+  // Result-board portraits: cost border, role badge, padlock, name.
+  portraits.innerHTML = group.champions.map(key => roster.get(key)).filter(Boolean)
+    .map(champion => `<span class="uc k${champion.cost}" title="${champion.name} · ${champion.cost} cost">` +
+      `<img src="${champion.icon}" alt="${champion.name}">${portraitRoleBadge(champion)}` +
+      `${cornerBadges(champion.unlock?.desc ? unlockBadgeHtml() : '')}` +
+      `<span class="un">${champion.name}</span></span>`).join('');
   row.append(label, portraits);
   row.addEventListener('click', () => chooseCollabGroup(group.id));
   return row;
