@@ -16,6 +16,7 @@ test('share state round-trips through a URL-safe token', async () => {
     m: ['Rival'],
     e: [['Invoker', 2]],
     s: ['tier', 'rich'],
+    collab: 'DA_Collab19_Taric_Camille_Ezreal_Senna_Tibbers_DrMundo_122335',
   };
 
   const token = await encode(state);

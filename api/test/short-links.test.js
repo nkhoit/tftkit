@@ -11,7 +11,7 @@ const {
   shortenHandler,
   shortShareHandler,
 } = require('../src/functions/short-links.js');
-const { PREVIEW_ROUTE_VERSION } = require('../src/lib/preview-state.js');
+const { data, PREVIEW_ROUTE_VERSION } = require('../src/lib/preview-state.js');
 
 const token = state => 'r' + Buffer.from(JSON.stringify(state)).toString('base64url');
 const selectedToken = token({
@@ -171,6 +171,24 @@ test('short share endpoint serves metadata and restores the long token', async (
   assert.doesNotMatch(result.body, new RegExp(`api\\/og\\/${selectedToken}`));
   assert.match(result.body, new RegExp(`location\\.replace\\("\\/traits\\/\\?s=${selectedToken}"\\)`));
   assert.match(result.body, /Ahri, Braum/);
+});
+
+test('short links preserve the Collab group in the restored share token', async () => {
+  const group = data.collabGroups[0];
+  const selected = token({
+    v: 2, set: '19', collab: group.id, l: 3,
+    sel: [group.champions.slice(0, 3)],
+  });
+  const store = memoryStore();
+  const { id } = await saveToken(selected, store);
+  const result = await shortShareHandler(request({
+    id,
+    url: `https://preview.example.test/api/s/${id}`,
+  }), context, store);
+
+  assert.equal(result.status, 200);
+  assert.match(result.body, new RegExp(
+    `location\\.replace\\("\\/traits\\/\\?s=${selected}"\\)`));
 });
 
 test('legacy Set 18 short shares restore their roster', async () => {

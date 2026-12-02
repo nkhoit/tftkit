@@ -53,11 +53,15 @@ test('invalid set values fall back instead of selecting unknown data', () => {
 
 test('share and saved-search tokens round-trip their selected set', async () => {
   const savedStorage = storage();
-  const state = { v: 2, set: '19', r: ['DA_19_Ahri'] };
+  const state = {
+    v: 2, set: '19', collab: 'DA_Collab19_Taric_Camille_Ezreal_Senna_Tibbers_DrMundo_122335',
+    r: ['DA_19_Ahri'],
+  };
   const token = await ShareState.encode(state);
   assert.deepEqual(await ShareState.decode(token), state);
   SavedSearches.upsert(savedStorage, { name: 'Set 19 board', token }, 1);
   const restored = await ShareState.decode(SavedSearches.load(savedStorage)[0].token);
   assert.equal(restored.set, '19');
+  assert.equal(restored.collab, state.collab);
   assert.equal(SetSelection.payloadSet(restored), '19');
 });

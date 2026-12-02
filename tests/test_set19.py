@@ -42,6 +42,25 @@ class TestSet19Data(unittest.TestCase):
         self.assertTrue(unlocked)
         self.assertTrue(all(c["unlock"].get("desc") for c in unlocked))
 
+    def test_collab_groups_validate_and_leave_baseline_membership_sona_only(self):
+        groups = self.data.get("collabGroups")
+        self.assertEqual(len(groups), 40)
+        self.assertEqual(Counter(len(group["champions"]) for group in groups),
+                         {5: 24, 6: 16})
+        self.assertAlmostEqual(sum(group["probability"] for group in groups), 1.0)
+        roster = {champion["key"]: champion for champion in self.data["champions"]}
+        self.assertEqual({champion["key"] for champion in self.data["champions"]
+                          if "Collab" in champion["traits"]}, {"DA_Sona19"})
+        for group in groups:
+            self.assertTrue(set(group["champions"]).issubset(roster))
+        self.assertEqual(self.data["collabSource"]["fetched"], "2026-12-02")
+        self.assertIn("TFTFlow", self.data["collabSource"]["note"])
+
+    def test_set18_data_does_not_gain_collab_groups(self):
+        set18 = json.loads((ROOT / "web" / "traits" / "sets" / "18" / "data.json")
+                           .read_text(encoding="utf-8"))
+        self.assertNotIn("collabGroups", set18)
+
     def test_cost_seven_is_in_precomputed_search_pool(self):
         precomputed = json.loads((ROOT / "web" / "traits" /
                                   "precomputed-default.json").read_text())
