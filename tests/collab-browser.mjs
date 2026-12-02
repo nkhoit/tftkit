@@ -78,6 +78,22 @@ test('Collab group picker narrows by portraits on mobile and desktop',
       await showNarrowedSheet(session);
       assert.equal(await session.cdp.evaluate(
         `document.querySelectorAll('.collab-champ').length`), 55);
+      // Collab picker follows the main picker's cost grouping and colours.
+      const costLook = JSON.parse(await session.cdp.evaluate(`JSON.stringify((() => {
+        const heads = [...document.querySelectorAll('#collabChampions .costhdr')].map(h => h.textContent.trim());
+        const mismatches = [];
+        for (const btn of document.querySelectorAll('#collabChampions .collab-champ')) {
+          const key = btn.dataset.key;
+          const main = document.querySelector('#grid .u[data-key="' + key + '"], .u[data-key="' + key + '"]');
+          const want = main && getComputedStyle(main).borderTopColor;
+          const got = getComputedStyle(btn.querySelector('img')).borderTopColor;
+          if (want && want !== got) mismatches.push(key + ':' + got + '!=' + want);
+        }
+        return { heads, mismatches };
+      })())`));
+      assert.deepEqual(costLook.heads.map(h => h.replace(/\d+$/, '').trim()),
+        ['1 cost', '2 cost', '3 cost', '4 cost', '5 cost']);
+      assert.deepEqual(costLook.mismatches, []);
       assert.equal(await session.cdp.evaluate(
         `document.querySelectorAll('#collabGroups .collab-group-row').length`), 40);
       assert.equal(await session.cdp.evaluate(
@@ -87,7 +103,29 @@ test('Collab group picker narrows by portraits on mobile and desktop',
       await waitFor(() => session.cdp.evaluate(
         `new URLSearchParams(location.search).get('collab') === ${JSON.stringify(uniqueGroup.id)}`));
       assert.ok(await session.cdp.evaluate(`document.querySelectorAll('.collab-badge').length >= 5`));
+      // Badges sit in the portrait's top-right corner; Collab stacks under Unlock (Sona has both).
+      const corner = JSON.parse(await session.cdp.evaluate(`JSON.stringify((() => {
+        const card = document.querySelector('.u[data-key="DA_Sona19"]');
+        const r = card.getBoundingClientRect();
+        const c = card.querySelector('.collab-badge').getBoundingClientRect();
+        const u = card.querySelector('.unlockbadge').getBoundingClientRect();
+        return { rightGap: r.right - c.right, cLeftOfMid: c.left < r.left + r.width / 2,
+          stacked: c.top >= u.bottom, sameRight: Math.abs(c.right - u.right) < 1 };
+      })())`));
+      assert.ok(corner.rightGap >= 0 && corner.rightGap < 8, `collab badge right gap ${corner.rightGap}`);
+      assert.equal(corner.cLeftOfMid, false);
+      assert.equal(corner.stacked, true);
+      assert.equal(corner.sameRight, true);
       await selectCollabBoard(session);
+      // On a required unit, the Collab badge sits below the corner checkmark, not on it.
+      const clear = await session.cdp.evaluate(`(() => {
+        const tile = document.querySelector('#list .comp .uc.req .collab-badge')?.closest('.uc');
+        if (!tile) return 'no required collab tile';
+        const mark = getComputedStyle(tile, '::before');
+        const markBottom = tile.getBoundingClientRect().top + parseFloat(mark.top) + parseFloat(mark.height);
+        return tile.querySelector('.collab-badge').getBoundingClientRect().top >= markBottom - 0.5 ? 'ok' : 'overlap';
+      })()`);
+      assert.equal(clear, 'ok');
       const mobileActive = await screenshot(session, 'tft-collab-mobile-active.png');
 
       await session.cdp.call('Emulation.clearDeviceMetricsOverride');

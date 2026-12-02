@@ -713,7 +713,23 @@ function renderCollabSheet() {
   const keys = new Set(BASE_DB.collabGroups.flatMap(group => group.champions));
   const available = [...keys].map(key => roster.get(key)).filter(Boolean)
     .sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
-  $('collabChampions').replaceChildren(...available.map(champion => {
+  // Same cost grouping and colours as the main unit picker: a cost header per
+  // tier, then that tier's champions with the tier's border colour.
+  const tiles = [];
+  let lastCost = null;
+  for (const champion of available) {
+    if (champion.cost !== lastCost) {
+      lastCost = champion.cost;
+      const header = document.createElement('div');
+      header.className = `poolhdr costhdr collab-costhdr c${champion.cost}`;
+      const count = available.filter(other => other.cost === champion.cost).length;
+      header.innerHTML = `<span>${champion.cost} cost</span><i>${count}</i>`;
+      tiles.push(header);
+    }
+    tiles.push(buildCollabChampion(champion));
+  }
+  $('collabChampions').replaceChildren(...tiles);
+  function buildCollabChampion(champion) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = `collab-champ${collabTaps.has(champion.key) ? ' selected' : ''}`;
@@ -723,6 +739,7 @@ function renderCollabSheet() {
     const image = document.createElement('img');
     image.src = champion.icon;
     image.alt = '';
+    image.className = `b${champion.cost}`;
     const label = document.createElement('span');
     label.textContent = champion.name;
     const cost = document.createElement('span');
@@ -735,7 +752,7 @@ function renderCollabSheet() {
       renderCollabSheet();
     });
     return button;
-  }));
+  }
   $('collabSelected').replaceChildren(...[...collabTaps].map(key => {
     const champion = roster.get(key);
     if (!champion) return document.createElement('span');
@@ -777,6 +794,7 @@ function buildCollabGroupRow(group, highlight) {
     const image = document.createElement('img');
     image.src = champion.icon;
     image.alt = champion.name;
+    image.className = `b${champion.cost}`;
     image.title = `${champion.name} · ${champion.cost} cost`;
     portraits.appendChild(image);
   }
@@ -1713,7 +1731,7 @@ function addUnit(el, c, group) {
     const collabBadge = activeCollabGroup && c.traits.includes('Collab')
       ? '<span class="collab-badge" title="Collab in this game">Collab</span>' : '';
     d.innerHTML = `<img loading="lazy" src="${c.icon}" alt="">
-      ${portraitRoleBadge(c)}${unlockBadge}${collabBadge}<span class="cst c${c.cost}">${c.cost}</span><span class="nm">${c.name}</span>`;
+      ${portraitRoleBadge(c)}${cornerBadges(unlockBadge + collabBadge)}<span class="cst c${c.cost}">${c.cost}</span><span class="nm">${c.name}</span>`;
     const value = isGroupExcluded(c) ? 2 : (state.get(c.key) || 0);
     d.classList.toggle('req', value === 1 || value === 3);
     d.classList.toggle('carry', value === 3);
@@ -3082,13 +3100,18 @@ function portraitRoleBadge(champion) {
   return `<span class="rtype ${kind}" title="${label}">${icons}</span>`;
 }
 
+// Top-right badge stack on a portrait (Unlock above Collab when both apply).
+function cornerBadges(html) {
+  return html ? `<span class="cornerbadges">${html}</span>` : '';
+}
+
 function unitPortrait(c) {
   const req = state.get(c.key) === 1 ? ' req' : '';
   const collabBadge = activeCollabGroup && c.traits.includes('Collab')
     ? '<span class="collab-badge" title="Collab in this game">Collab</span>' : '';
   return `<span class="uc k${c.cost}${req}" data-key="${c.key}" ` +
     `title="${c.name} — click to ${req ? 'clear requirement' : 'require'}">` +
-    `<img loading="lazy" src="${c.icon}" alt="${c.name}">${portraitRoleBadge(c)}${collabBadge}` +
+    `<img loading="lazy" src="${c.icon}" alt="${c.name}">${portraitRoleBadge(c)}${cornerBadges(collabBadge)}` +
     `<span class="un">${c.name}</span></span>`;
 }
 

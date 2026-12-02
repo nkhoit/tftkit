@@ -270,9 +270,11 @@ button:hover{border-color:var(--acc2)}
 .rtype.dual .si{width:9px;height:9px}
 .rtype.tank{border-color:#4f7480}.rtype.ad{border-color:#8a682e}
 .rtype.ap{border-color:#6056a0}.rtype.dual{border-color:#4d7180}
-.unlockbadge{position:absolute;z-index:2;right:2px;top:2px;padding:1px 3px;border:1px solid #8a6c38;
+.cornerbadges{position:absolute;z-index:2;right:2px;top:2px;display:flex;flex-direction:column;
+  align-items:flex-end;gap:2px;pointer-events:none}
+.unlockbadge{padding:1px 3px;border:1px solid #8a6c38;
   border-radius:4px;background:#17120be8;color:#ffe0a3;font-size:7px;line-height:1.2;font-weight:800}
-.collab-badge{position:absolute;z-index:2;left:2px;top:19px;padding:1px 3px;border:1px solid #53d884;
+.collab-badge{padding:1px 3px;border:1px solid #53d884;
   border-radius:4px;background:#092315ed;color:#9cf4b5;font-size:7px;line-height:1.2;font-weight:800}
 .teamprofile{display:inline-flex;align-items:center;margin-top:6px;overflow:hidden;
   border:1px solid #303a49;border-radius:11px;background:#171d28;color:#9da7b6;
@@ -792,9 +794,13 @@ h2 .q:hover,h2 .q:focus{color:#3ddc84;border-color:#3ddc84;outline:none}
 .collab-selected img{width:18px;height:18px;border-radius:4px}
 .collab-champions{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:5px;max-height:250px;overflow:auto;padding:2px}
 .collab-champ{position:relative;display:grid;justify-items:center;gap:3px;padding:4px 2px;color:var(--dim);font-size:9px;min-width:0}
-.collab-champ img{width:42px;height:42px;object-fit:cover;border-radius:6px;border:2px solid var(--edge)}
-.collab-champ.selected{border-color:var(--acc);color:var(--txt);background:#193323}
-.collab-champ.selected img{border-color:var(--acc)}
+.collab-champ img{width:42px;height:42px;object-fit:cover;border-radius:6px;border-width:2px;border-style:solid}
+.collab-champ.selected{color:var(--txt);background:#193323}
+.collab-champ.selected img{box-shadow:0 0 0 2px var(--acc)}
+.collab-costhdr{grid-column:1/-1}
+/* The required/carry marker owns the very corner; badges stack beneath it. */
+.u.req .cornerbadges,.uc.req .cornerbadges{top:20px}
+.collab-group-row img{border-width:2px;border-style:solid}
 .collab-cost{position:absolute;top:3px;right:4px;padding:0 4px;border-radius:5px;background:#111a;color:var(--txt);font-weight:800}
 .collab-matchline{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:10px 0;color:var(--dim);font-size:11px}
 .collab-matchline span{margin-right:auto}
