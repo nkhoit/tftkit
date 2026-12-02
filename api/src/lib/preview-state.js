@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 
 const BoardScore = require('../../generated/board-score.js');
+const Collab = require('../../generated/collab.js');
 const dataBySet = {
   '18': require('../../generated/sets/18/data.json'),
   '19': require('../../generated/sets/19/data.json'),
@@ -56,8 +57,8 @@ function teamProfile(champions, data) {
 
 function previewState(state) {
   const set = selectedSet(state);
-  const data = dataBySet[set];
-  const tables = tablesBySet[set];
+  const data = Collab.applyCollabGroup(dataBySet[set], set === '19' ? state.collab : null);
+  const tables = BoardScore.tables(data);
   const size = Number.isInteger(state.l) && state.l >= 2 && state.l <= 10 ? state.l : 8;
   const emblems = expandedEmblems(state, data);
   const muted = strings(state.m, 35)

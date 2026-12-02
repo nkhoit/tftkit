@@ -244,6 +244,65 @@ def _styles_and_breakpoints(lol_trait, member_count):
     return sorted(set(bp)), styles, source_styles
 
 
+def build_collab_groups(champions, combos_path=None):
+    """Load and validate the captured Collab membership data without fetching."""
+    path = Path(combos_path) if combos_path else CACHE / "lolchess_collab_combos.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    combos = payload.get("combos") or []
+    roster = {champion["key"]: champion for champion in champions}
+    # The captured Collab bundle used this one legacy Ahri identifier; the
+    # current Data Dragon roster uses DA_19_Ahri for the same Set 19 unit.
+    key_aliases = {"DA_Ahri19": "DA_19_Ahri"}
+    groups = []
+    probability = 0.0
+    for index, combo in enumerate(combos, 1):
+        members = combo.get("champions") or []
+        source_keys = [member.get("key") for member in members]
+        keys = [key_aliases.get(key, key) for key in source_keys]
+        if len(keys) not in (5, 6) or len(keys) != len(set(keys)):
+            raise ValueError(f"Collab group {index} must contain 5 or 6 unique champions")
+        for source_key, member in zip(source_keys, members):
+            key = key_aliases.get(source_key, source_key)
+            champion = roster.get(key)
+            if champion is None:
+                raise ValueError(f"Collab group {index} has unknown champion {source_key!r}")
+            if champion.get("cost") != member.get("cost"):
+                raise ValueError(f"Collab cost mismatch for {source_key}: "
+                                 f"{member.get('cost')} != {champion.get('cost')}")
+        chance = combo.get("probability")
+        if not isinstance(chance, (int, float)) or chance <= 0:
+            raise ValueError(f"Collab group {index} has invalid probability")
+        probability += chance
+        groups.append({"id": combo.get("key"), "label": f"Group {index}",
+                       "champions": keys, "probability": chance})
+    if len(groups) != 40 or abs(probability - 1.0) > 1e-9:
+        raise ValueError(f"Expected 40 Collab groups totaling probability 1, got "
+                         f"{len(groups)} groups and {probability}")
+    if len({group["id"] for group in groups}) != len(groups) or any(
+            not isinstance(group["id"], str) or not group["id"] for group in groups):
+        raise ValueError("Collab group IDs must be unique non-empty strings")
+    return groups
+
+
+def add_collab_data(data, combos_path=None):
+    groups = build_collab_groups(data["champions"], combos_path)
+    base_collab = {champion["key"] for champion in data["champions"]
+                   if "Collab" in champion.get("traits", [])}
+    if base_collab != {"DA_Sona19"}:
+        raise ValueError(f"Set 19 base Collab membership must be Sona only, got {base_collab}")
+    data["collabGroups"] = groups
+    data["collabSource"] = {
+        "note": "Membership from LoLChess Collab Stats; independently cross-checked "
+                "against TFTFlow Set 19 Collab table. LoLChess order is canonical; "
+                "stable group keys identify groups. The captured bundle's legacy "
+                "DA_Ahri19 key maps to the Set 19 roster key DA_19_Ahri.",
+        "source": "https://lolchess.gg/collab",
+        "crossCheck": "https://tftflow.com/tables/set19/collab",
+        "fetched": "2026-12-02",
+    }
+    return data
+
+
 def build(out_path=None):
     versions, versions_fetched = _json_source(
         "versions", CONFIG.DATA_DRAGON_VERSIONS)
@@ -553,6 +612,7 @@ def build(out_path=None):
             "fetchTimesUtc": source_dates,
         },
     }
+    add_collab_data(data)
 
     print(f"Data Dragon {version}: {len(champions)} champions; "
           f"{len(traits)} traits; costs {dict(sorted(Counter(c['cost'] for c in champions).items()) )}")
@@ -613,5 +673,19 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", default=None, help="output data.json path")
+    parser.add_argument("--collab-only", action="store_true",
+                        help="add cached Collab groups to the existing Set 19 build without network access")
+    parser.add_argument("--collab-source", default=None,
+                        help="captured LoLChess Collab JSON, defaults to TMPDIR/tft19-cache")
     args = parser.parse_args()
-    build(args.out)
+    if args.collab_only:
+        out = Path(args.out or DEFAULT_OUT).resolve()
+        base = json.loads(out.read_text(encoding="utf-8"))
+        add_collab_data(base, args.collab_source)
+        content = json.dumps(base, separators=(",", ":"), ensure_ascii=False)
+        out.write_text(content, encoding="utf-8")
+        if out == DEFAULT_OUT.resolve():
+            (HERE / "web" / "traits" / "data.json").write_text(content, encoding="utf-8")
+        print(f"wrote {out}: {len(base['collabGroups'])} validated Collab groups")
+    else:
+        build(args.out)

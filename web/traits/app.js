@@ -1,6 +1,8 @@
 // app.js — TFT Trait Explorer
 let DB = null, W = [], dataReady = false, workersReady = false, workerMode = null;
 let ACTIVE_SET = null;
+let BASE_DB = null;
+let activeCollabGroup = null;
 let initialSharedState = null;
 let initialShareInvalid = false;
 let reqId = 0, pending = false, workerEpoch = 0, searchGeneration = 0;
@@ -117,12 +119,16 @@ function navigateToSet(setId, shared = true) {
   if (setId === ACTIVE_SET || !['18', '19'].includes(setId)) return;
   const url = new URL(location.href);
   if (setId === '19') url.searchParams.delete('set');
-  else url.searchParams.set('set', setId);
+  else {
+    url.searchParams.set('set', setId);
+    url.searchParams.delete('collab');
+  }
   url.searchParams.delete('s');
   SetSelection.remember(availableStorage(), setId);
   if (shared && dataReady) {
     const sharedState = sharedSearchState();
     sharedState.set = setId;
+    if (setId !== '19') delete sharedState.collab;
     void ShareState.encode(sharedState).then(token => {
       url.searchParams.set('s', token);
       location.assign(url);
@@ -495,6 +501,7 @@ function resetSearchState() {
 
 function sharedSearchState() {
   const shared = { v: SHARE_SCHEMA_VERSION, set: ACTIVE_SET };
+  if (ACTIVE_SET === '19' && activeCollabGroup) shared.collab = activeCollabGroup;
   const level = +$('size').value;
   const waste = +$('waste').value;
   if (level !== DEFAULT_LEVEL) shared.l = level;
@@ -555,6 +562,9 @@ function applySharedSearchState(shared) {
     throw new Error(`Unsupported shared-search version: ${shared.v}`);
   }
   resetSearchState();
+  activeCollabGroup = ACTIVE_SET === '19'
+    ? Collab.validGroup(DB.collabGroups, shared.collab)?.id || null
+    : null;
 
   if (Number.isInteger(shared.l) && shared.l >= 2 && shared.l <= MAX_SIZE) {
     $('size').value = shared.l;
@@ -672,6 +682,161 @@ function refreshSearchControls() {
   updateRefineButton();
 }
 
+const collabTaps = new Set();
+function renderCollabPicker() {
+  const control = $('collabControl');
+  if (!control) return;
+  const enabled = ACTIVE_SET === '19' && Array.isArray(BASE_DB?.collabGroups);
+  control.hidden = !enabled;
+  if (!enabled) return;
+  const group = Collab.validGroup(BASE_DB.collabGroups, activeCollabGroup);
+  const open = $('collabOpen');
+  open.replaceChildren(document.createTextNode(group ? `${group.label}:` : 'Collab: not set'));
+  if (group) {
+    for (const key of group.champions.slice(0, 4)) {
+      const champion = BASE_DB.champions.find(unit => unit.key === key);
+      if (!champion) continue;
+      const image = document.createElement('img');
+      image.src = champion.icon;
+      image.alt = champion.name;
+      image.title = champion.name;
+      open.appendChild(image);
+    }
+  }
+  $('collabClear').hidden = !group;
+  renderCollabSheet();
+}
+
+function renderCollabSheet() {
+  if (!BASE_DB?.collabGroups) return;
+  const roster = new Map(BASE_DB.champions.map(champion => [champion.key, champion]));
+  const keys = new Set(BASE_DB.collabGroups.flatMap(group => group.champions));
+  const available = [...keys].map(key => roster.get(key)).filter(Boolean)
+    .sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
+  $('collabChampions').replaceChildren(...available.map(champion => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `collab-champ${collabTaps.has(champion.key) ? ' selected' : ''}`;
+    button.dataset.key = champion.key;
+    button.setAttribute('aria-pressed', String(collabTaps.has(champion.key)));
+    button.title = `${champion.name} · ${champion.cost} cost`;
+    const image = document.createElement('img');
+    image.src = champion.icon;
+    image.alt = '';
+    const label = document.createElement('span');
+    label.textContent = champion.name;
+    const cost = document.createElement('span');
+    cost.className = `collab-cost c${champion.cost}`;
+    cost.textContent = champion.cost;
+    button.append(image, label, cost);
+    button.addEventListener('click', () => {
+      if (collabTaps.has(champion.key)) collabTaps.delete(champion.key);
+      else collabTaps.add(champion.key);
+      renderCollabSheet();
+    });
+    return button;
+  }));
+  $('collabSelected').replaceChildren(...[...collabTaps].map(key => {
+    const champion = roster.get(key);
+    if (!champion) return document.createElement('span');
+    const chip = document.createElement('span');
+    const image = document.createElement('img');
+    image.src = champion.icon;
+    image.alt = '';
+    chip.append(image, document.createTextNode(champion.name));
+    return chip;
+  }));
+  const matches = Collab.matchingGroups(BASE_DB.collabGroups, collabTaps);
+  $('collabMatchCount').textContent = `${matches.length} matching group${matches.length === 1 ? '' : 's'}`;
+  const use = $('collabUseMatch');
+  use.hidden = matches.length !== 1;
+  use.textContent = matches.length === 1 ? `Use ${matches[0].label}` : 'Use this group';
+  use.dataset.groupId = matches.length === 1 ? matches[0].id : '';
+  $('collabMatches').replaceChildren(...(collabTaps.size
+    ? matches.map(group => buildCollabGroupRow(group, matches.length === 1))
+    : []));
+  $('collabGroups').replaceChildren(...BASE_DB.collabGroups.map(group =>
+    buildCollabGroupRow(group, false)));
+}
+
+function buildCollabGroupRow(group, highlight) {
+  const roster = new Map(BASE_DB.champions.map(champion => [champion.key, champion]));
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'collab-group-row';
+  row.dataset.groupId = group.id;
+  row.setAttribute('aria-pressed', String(group.id === activeCollabGroup || highlight));
+  const label = document.createElement('span');
+  label.className = 'label';
+  label.textContent = group.label;
+  const portraits = document.createElement('span');
+  portraits.className = 'portraits';
+  for (const key of group.champions) {
+    const champion = roster.get(key);
+    if (!champion) continue;
+    const image = document.createElement('img');
+    image.src = champion.icon;
+    image.alt = champion.name;
+    image.title = `${champion.name} · ${champion.cost} cost`;
+    portraits.appendChild(image);
+  }
+  row.append(label, portraits);
+  row.addEventListener('click', () => chooseCollabGroup(group.id));
+  return row;
+}
+
+function openCollabSheet() {
+  collabTaps.clear();
+  renderCollabSheet();
+  $('collabDialog').hidden = false;
+  $('collabOpen').setAttribute('aria-expanded', 'true');
+}
+
+function closeCollabSheet() {
+  $('collabDialog').hidden = true;
+  $('collabOpen').setAttribute('aria-expanded', 'false');
+  $('collabOpen').focus();
+}
+
+function chooseCollabGroup(groupId) {
+  const group = Collab.validGroup(BASE_DB?.collabGroups, groupId);
+  const next = group?.id || null;
+  if (next === activeCollabGroup) {
+    closeCollabSheet();
+    return;
+  }
+  activeCollabGroup = next;
+  DB = Collab.applyCollabGroup(BASE_DB, activeCollabGroup);
+  BOARD_TABLES = BoardScore.tables(DB);
+  memoryCache.clear();
+  stopWorkers(true);
+  stopMainSolver();
+  renderCollabPicker();
+  refreshSearchControls();
+  closeCollabSheet();
+  if (dataReady) {
+    run(true);
+    void syncSearchUrl(searchGeneration);
+  }
+}
+
+$('collabOpen').addEventListener('click', openCollabSheet);
+$('collabClear').addEventListener('click', () => chooseCollabGroup(null));
+$('collabUseMatch').addEventListener('click', event => {
+  const id = event.currentTarget.dataset.groupId;
+  if (id) chooseCollabGroup(id);
+});
+$('collabClearTaps').addEventListener('click', () => {
+  collabTaps.clear();
+  renderCollabSheet();
+});
+$('collabReset').addEventListener('click', () => chooseCollabGroup(null));
+$('collabDialog').querySelectorAll('[data-collab-close]').forEach(button =>
+  button.addEventListener('click', closeCollabSheet));
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !$('collabDialog').hidden) closeCollabSheet();
+});
+
 function isDefaultSharedState(shared) {
   return Object.keys(shared).every(key => key === 'v' || key === 'set')
     && (!shared.set || shared.set === SetSelection.DEFAULT_SET);
@@ -680,6 +845,11 @@ function isDefaultSharedState(shared) {
 function applySetToUrl(url) {
   if (ACTIVE_SET === SetSelection.DEFAULT_SET) url.searchParams.delete('set');
   else url.searchParams.set('set', ACTIVE_SET);
+  if (ACTIVE_SET === '19' && activeCollabGroup) {
+    url.searchParams.set('collab', activeCollabGroup);
+  } else {
+    url.searchParams.delete('collab');
+  }
 }
 
 async function shareUrl(shared = sharedSearchState()) {
@@ -900,6 +1070,12 @@ async function restoreSavedEntry(id) {
       return;
     }
     applySharedSearchState(shared);
+    DB = Collab.applyCollabGroup(BASE_DB, activeCollabGroup);
+    BOARD_TABLES = BoardScore.tables(DB);
+    memoryCache.clear();
+    stopWorkers(true);
+    stopMainSolver();
+    renderCollabPicker();
     refreshSearchControls();
     $('savedMenu').open = false;
     run(true);
@@ -1129,8 +1305,8 @@ function loadData() {
     if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
     return r.json();
   }).then(async db => {
+    BASE_DB = db;
     DB = db;
-    BOARD_TABLES = BoardScore.tables(DB);
     db.champions.forEach(c => state.set(c.key, 0));
     resetSearchState();
     const build = String(db.gameBuild || '').split('+')[0];
@@ -1146,6 +1322,20 @@ function loadData() {
     buildCosts(); buildEmblemGrid();
     buildTraitGrid(); updPickN();
     await restoreSharedSearch();
+    const currentUrl = new URL(location.href);
+    if (ACTIVE_SET === '19' && currentUrl.searchParams.has('collab')) {
+      const urlGroup = Collab.fromSearch(currentUrl.search, BASE_DB);
+      if (urlGroup) activeCollabGroup = urlGroup;
+      else currentUrl.searchParams.delete('collab');
+      history.replaceState(null, '', currentUrl);
+    } else if (ACTIVE_SET !== '19') {
+      activeCollabGroup = null;
+      currentUrl.searchParams.delete('collab');
+      history.replaceState(null, '', currentUrl);
+    }
+    DB = Collab.applyCollabGroup(BASE_DB, activeCollabGroup);
+    BOARD_TABLES = BoardScore.tables(DB);
+    renderCollabPicker();
     refreshSearchControls();
     dataReady = true;
     warmShareApi();
@@ -1520,8 +1710,10 @@ function addUnit(el, c, group) {
     const unlockBadge = c.unlock?.desc
       ? '<span class="unlockbadge" title="Unlock condition in unit details">Unlock</span>'
       : '';
+    const collabBadge = activeCollabGroup && c.traits.includes('Collab')
+      ? '<span class="collab-badge" title="Collab in this game">Collab</span>' : '';
     d.innerHTML = `<img loading="lazy" src="${c.icon}" alt="">
-      ${portraitRoleBadge(c)}${unlockBadge}<span class="cst c${c.cost}">${c.cost}</span><span class="nm">${c.name}</span>`;
+      ${portraitRoleBadge(c)}${unlockBadge}${collabBadge}<span class="cst c${c.cost}">${c.cost}</span><span class="nm">${c.name}</span>`;
     const value = isGroupExcluded(c) ? 2 : (state.get(c.key) || 0);
     d.classList.toggle('req', value === 1 || value === 3);
     d.classList.toggle('carry', value === 3);
@@ -2892,9 +3084,11 @@ function portraitRoleBadge(champion) {
 
 function unitPortrait(c) {
   const req = state.get(c.key) === 1 ? ' req' : '';
+  const collabBadge = activeCollabGroup && c.traits.includes('Collab')
+    ? '<span class="collab-badge" title="Collab in this game">Collab</span>' : '';
   return `<span class="uc k${c.cost}${req}" data-key="${c.key}" ` +
     `title="${c.name} — click to ${req ? 'clear requirement' : 'require'}">` +
-    `<img loading="lazy" src="${c.icon}" alt="${c.name}">${portraitRoleBadge(c)}` +
+    `<img loading="lazy" src="${c.icon}" alt="${c.name}">${portraitRoleBadge(c)}${collabBadge}` +
     `<span class="un">${c.name}</span></span>`;
 }
 

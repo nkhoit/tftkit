@@ -107,6 +107,18 @@ test('preview rendering is set-aware and legacy payloads resolve to Set 18', asy
   assert.equal(Buffer.from(legacyImage.body).subarray(1, 4).toString(), 'PNG');
 });
 
+test('Set 19 short-preview state applies Collab group membership while old payloads remain baseline', () => {
+  const group = data.collabGroups[0];
+  const roster = group.champions.slice(0, 3);
+  const preview = previewState({
+    v: 2, set: '19', collab: group.id, l: 3, sel: [roster],
+  });
+  assert.ok(preview.featured, 'selected group members validate in the preview');
+  assert.ok(preview.featured.traits.some(trait => trait.name === 'Collab' && trait.count === 3));
+  const legacy = previewState({ v: 2, set: '19', l: 3, sel: [roster] });
+  assert.ok(!legacy.featured?.traits.some(trait => trait.name === 'Collab' && trait.count === 3));
+});
+
 test('every champion has a bundled preview portrait', () => {
   const portraitDir = path.join(__dirname, '..', 'assets', 'champions');
   for (const champion of data.champions) {
@@ -203,7 +215,7 @@ test('API generated scoring files match the browser sources', () => {
       fs.readFileSync(path.join(root, 'web', 'traits', 'sets', setId, 'data.json'), 'utf8'),
       `Set ${setId} generated data drifted from its browser source`);
   }
-  for (const file of ['search-utils.js', 'board-score.js', 'data.json']) {
+  for (const file of ['search-utils.js', 'board-score.js', 'collab.js', 'data.json']) {
     assert.equal(
       fs.readFileSync(path.join(root, 'api', 'generated', file), 'utf8'),
       fs.readFileSync(path.join(root, 'web', 'traits', file), 'utf8'),

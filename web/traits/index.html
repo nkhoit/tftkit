@@ -26,6 +26,12 @@
     <span class="sr-only">Select TFT set</span>
     <select id="setSelector" aria-label="Select TFT set"></select>
   </label>
+  <div class="collab-control" id="collabControl" hidden>
+    <button class="collab-open" id="collabOpen" type="button" aria-haspopup="dialog">
+      Collab: not set
+    </button>
+    <button class="collab-clear" id="collabClear" type="button" aria-label="Clear Collab group" hidden>×</button>
+  </div>
   <div class="meta" id="meta">loading…</div>
   <div class="spacer"></div>
   <label class="newexp" title="Use only the experimental anytime local search. Results are sampled, not optimal.">
@@ -170,6 +176,32 @@ Deep uses the full search budget.">?</i></h2>
   </main>
 </div>
 
+<div class="collab-dialog" id="collabDialog" hidden>
+  <div class="collab-scrim" data-collab-close></div>
+  <section class="collab-sheet" role="dialog" aria-modal="true" aria-labelledby="collabTitle">
+    <header class="collab-sheet-head">
+      <div><h2 id="collabTitle">Choose your Collab group</h2>
+        <p>Each game, one of 40 groups gains Collab (plus Sona). Pick yours to include Collab in search.</p></div>
+      <button type="button" class="collab-dismiss" aria-label="Close Collab picker" data-collab-close>×</button>
+    </header>
+    <div class="collab-narrow">
+      <strong>Tap the Collab champions you see in your game</strong>
+      <div id="collabSelected" class="collab-selected"></div>
+      <div id="collabChampions" class="collab-champions"></div>
+      <div class="collab-matchline"><span id="collabMatchCount">40 matching groups</span>
+        <button id="collabUseMatch" type="button" hidden>Use this group</button>
+        <button id="collabClearTaps" type="button">Clear picks</button></div>
+      <div id="collabMatches" class="collab-matches" aria-live="polite"></div>
+    </div>
+    <details class="collab-all">
+      <summary>Pick directly from all 40 groups</summary>
+      <div id="collabGroups" class="collab-groups"></div>
+    </details>
+    <footer><button id="collabReset" type="button">Clear active group</button>
+      <button type="button" data-collab-close>Done</button></footer>
+  </section>
+</div>
+
 <script src="search-utils.js?v=set19-16.23.1"></script>
 <script src="board-score.js?v=set19-16.23.1"></script>
 <script src="comp-quality.js?v=set19-16.23.1"></script>
@@ -177,6 +209,7 @@ Deep uses the full search budget.">?</i></h2>
 <script src="solver-scheduler.js?v=set19-16.23.1"></script>
 <script src="saved-searches.js?v=set19-16.23.1"></script>
 <script src="share-state.js?v=set19-16.23.1"></script>
+<script src="collab.js?v=set19-collab-1"></script>
 <script src="set-selection.js?v=coexist-2"></script>
 <script src="team-code.js?v=set19-16.23.1"></script>
 <script src="app.js?v=coexist-2"></script>
