@@ -26,3 +26,21 @@ test('Set 19 has no Team Planner mapping and exposes no stale Set 18 traits', ()
   assert.equal(data.traits.Coven, undefined);
   assert.equal(data.set, 'set19');
 });
+
+test('every Set 19 trait with breakpoints has per-breakpoint effect text', () => {
+  const set19 = require('../web/traits/sets/19/data.json');
+  for (const trait of Object.values(set19.traits)) {
+    if (!(trait.bp || []).length) continue;
+    assert.equal(trait.tiers.length, trait.bp.length, `${trait.name} tier rows match breakpoints`);
+    trait.tiers.forEach((text, i) =>
+      assert.ok(text && text.trim(), `${trait.name} (${trait.bp[i]}) has effect text`));
+  }
+});
+
+test('Set 19 trait summaries drop in-game live counters', () => {
+  const set19 = require('../web/traits/sets/19/data.json');
+  for (const trait of Object.values(set19.traits)) {
+    assert.ok(!trait.lead.includes('?'), `${trait.name} lead has no "?" placeholders`);
+  }
+  assert.match(set19.traits.Jazz.tiers[0], /1% %i:scaleHealth%/);
+});

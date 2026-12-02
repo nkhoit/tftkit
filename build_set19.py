@@ -94,6 +94,60 @@ def _clean_lolchess(value, keep_icons=False, keep_breaks=False):
     return re.sub(r"\s+", " ", value).strip()
 
 
+_LIVE_COUNTER = re.compile(r"\(\s*\?\s*/\s*\d+\s*\)")
+_TIER_STAR_PREFIX = re.compile(r"^\(\s*\d+\s*%i:Star%\s*\)\s*", re.I)
+_NUMBER = re.compile(r"\d+(?:\.\d+)?")
+
+
+def _trait_lead(desc):
+    """Trait summary without the in-game live counters.
+
+    LoLChess copies Riot's tooltip, which ends with live readouts such as
+    "Health: ?%" or "(?/7)". Those are filled in by the client during a game,
+    so on a static page they are only noise.
+    """
+    text = _LIVE_COUNTER.sub("", desc or "")
+    lines = [line.rstrip() for line in text.split("\n")]
+    kept = [line for line in lines if "?" not in line]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip()
+
+
+def _trait_tiers(lc, blitz, bp):
+    """Per-breakpoint effect text: LoLChess `stats`, Blitz `bonuses` fallback.
+
+    Returns (tiers, source, disagreements). Icon tokens (%i:scaleAP%) are kept
+    so the page can render stat icons; markup is stripped. Where both sources
+    give a tier, their numbers are compared and any mismatch is reported.
+    """
+    lc_stats = lc.get("stats") or {}
+    blitz_by_n = {}
+    for bonus in blitz.get("bonuses") or []:
+        n = bonus.get("needed")
+        if isinstance(n, (int, float)) and bonus.get("effect") and n not in blitz_by_n:
+            blitz_by_n[n] = bonus["effect"]
+    tiers, used, issues = [], set(), []
+    for n in bp:
+        lc_text = lc_stats.get(str(n))
+        bz_text = blitz_by_n.get(n)
+        lc_clean = _TIER_STAR_PREFIX.sub("", _clean_lolchess(lc_text, keep_icons=True)) if lc_text else ""
+        bz_clean = _clean_lolchess(bz_text, keep_icons=True) if bz_text else ""
+        if lc_clean and bz_clean:
+            lc_nums = sorted(_NUMBER.findall(re.sub(r"%i:\w+%", "", lc_clean)))
+            bz_nums = sorted(_NUMBER.findall(re.sub(r"%i:\w+%", "", bz_clean)))
+            if lc_nums != bz_nums:
+                issues.append({"breakpoint": n, "lolchess": lc_clean, "blitz": bz_clean})
+        text = lc_clean or bz_clean
+        if lc_clean:
+            used.add("lolchess")
+        elif bz_clean:
+            used.add("blitz")
+        tiers.append(text)
+    if not any(tiers):
+        return [], None, issues
+    source = "+".join(sorted(used))
+    return tiers, source, issues
+
+
 def _query_data(html_text, query_name):
     match = re.search(
         r'<script[^>]+id=["\']__NEXT_DATA__["\'][^>]*>(.*?)</script>',
@@ -501,6 +555,10 @@ def build(out_path=None):
         bp, styles, source_styles = _styles_and_breakpoints(
             lc, owner_counts.get(key, 0))
         desc = _clean_lolchess(lc.get("desc"), keep_breaks=True)
+        tiers, tier_source, tier_issues = _trait_tiers(lc, blitz, bp)
+        for issue in tier_issues:
+            disagreements.append({"kind": "trait tier text", "trait": official["name"],
+                                  **issue, "resolution": "used LoLChess text"})
         trait = {
             "key": key,
             "name": official["name"],
@@ -509,10 +567,10 @@ def build(out_path=None):
             "bp": bp,
             "styles": styles,
             "sourceStyles": source_styles,
-            "lead": desc,
-            "tiers": [],
+            "lead": _trait_lead(desc),
+            "tiers": tiers,
             "desc": desc,
-            "effectSource": "lolchess",
+            "effectSource": "lolchess" if not tier_source else f"lolchess; tiers {tier_source}",
         }
         if owner_counts.get(key, 0) == 0:
             # Mystical Instrument is a progression-only trait with a source
@@ -662,6 +720,32 @@ def build(out_path=None):
     return data
 
 
+def refresh_trait_text(data):
+    """Recompute trait lead/tiers for an existing build from the cached sources."""
+    lol_body, _ = _get_cached("lolchess", CONFIG.LOLCHESS_PAGE)
+    lol_traits = _query_data(lol_body.decode("utf-8", "replace"), "traitsRefs").get("traits") or []
+    blitz = json.loads((CACHE / "blitz_traits.raw").read_text(encoding="utf-8"))
+    lc_by_name = {_norm(t.get("name")): t for t in lol_traits}
+    bz_by_name = {_norm(t.get("name")): t for t in blitz.values()}
+    report = {"traits": 0, "withTiers": 0, "disagreements": []}
+    for trait in data["traits"].values():
+        report["traits"] += 1
+        lc = lc_by_name.get(_norm(trait["name"]), {})
+        bz = bz_by_name.get(_norm(trait["name"]), {})
+        trait["lead"] = _trait_lead(trait.get("desc", ""))
+        tiers, source, issues = _trait_tiers(lc, bz, trait.get("bp") or [])
+        trait["tiers"] = tiers
+        trait["effectSource"] = "lolchess" if not source else f"lolchess; tiers {source}"
+        report["withTiers"] += bool(tiers)
+        for issue in issues:
+            report["disagreements"].append({"kind": "trait tier text", "trait": trait["name"],
+                                            **issue, "resolution": "used LoLChess text"})
+    audit = data.setdefault("sourceAudit", {})
+    others = [d for d in audit.get("disagreements", []) if d.get("kind") != "trait tier text"]
+    audit["disagreements"] = others + report["disagreements"]
+    return report
+
+
 def _load_fetch_metadata():
     try:
         return json.loads((CACHE / "fetches.json").read_text(encoding="utf-8"))
@@ -677,8 +761,22 @@ if __name__ == "__main__":
                         help="add cached Collab groups to the existing Set 19 build without network access")
     parser.add_argument("--collab-source", default=None,
                         help="captured LoLChess Collab JSON, defaults to TMPDIR/tft19-cache")
+    parser.add_argument("--trait-text-only", action="store_true",
+                        help="refresh trait lead/tier text in the existing Set 19 build from cached sources")
     args = parser.parse_args()
-    if args.collab_only:
+    if args.trait_text_only:
+        out = Path(args.out or DEFAULT_OUT).resolve()
+        base = json.loads(out.read_text(encoding="utf-8"))
+        report = refresh_trait_text(base)
+        content = json.dumps(base, separators=(",", ":"), ensure_ascii=False)
+        out.write_text(content, encoding="utf-8")
+        if out == DEFAULT_OUT.resolve():
+            (HERE / "web" / "traits" / "data.json").write_text(content, encoding="utf-8")
+        print(f"wrote {out}: tier text for {report['withTiers']}/{report['traits']} traits; "
+              f"{len(report['disagreements'])} source disagreements")
+        for issue in report["disagreements"]:
+            print("  disagreement:", json.dumps(issue, ensure_ascii=False))
+    elif args.collab_only:
         out = Path(args.out or DEFAULT_OUT).resolve()
         base = json.loads(out.read_text(encoding="utf-8"))
         add_collab_data(base, args.collab_source)
