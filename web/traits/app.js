@@ -142,6 +142,7 @@ $('setSelector').addEventListener('change', event => {
 });
 
 const state = new Map();          // champ key -> 0 none / 1 required / 2 excluded
+const starLevels = new Map();      // champ key -> explicit 1-3 stars; absent means trait default
 // Comps the user set aside, keyed by roster signature -> the full row object.
 // A Map keeps insertion order, so the section reads in the order things were
 // picked rather than reshuffling on every re-render.
@@ -297,6 +298,7 @@ function snapshotSearchOptions(options) {
     poolIdx: [...(options.poolIdx || [])],
     emblems: [...(options.emblems || [])],
     reqTraits: (options.reqTraits || []).map(requirement => ({ ...requirement })),
+    stars: { ...(options.stars || {}) },
     muted: [...(options.muted || [])],
   };
 }
@@ -314,7 +316,8 @@ async function showPrecomputedLanding() {
   if (!isDefaultSharedState(sharedSearchState())) return false;
   const generation = searchGeneration;
   const opts = buildSearchOptions();
-  const version = `${algorithmVersion}:${DB.builtAt || DB.gameBuild || DB.set}`;
+  const version = `${algorithmVersion}:${DB.builtAt || DB.gameBuild || DB.set}` +
+    (Object.values(DB.traits).some(trait => trait.countBy === 'stars') ? ':star-count-v1' : '');
   const key = searchCacheKey(version, opts);
   try {
     const response = await fetch(`sets/${ACTIVE_SET}/precomputed-default.json`, { cache: 'no-cache' });
@@ -435,6 +438,9 @@ function allCosts() {
 }
 
 function filterable(t) { return Number.isFinite(scoreFloor(t)); }
+function traitCountLabel(trait, count) {
+  return trait?.countBy === 'stars' ? `${count}\u2605` : String(count);
+}
 
 function effortSettings() {
   return EFFORTS[$('effort').value] || EFFORTS[DEFAULT_EFFORT];
@@ -455,6 +461,7 @@ function resetSearchState() {
   for (const cost of allCosts()) costOn.add(cost);
   emblems.length = 0;
   reqTraits.length = 0;
+  starLevels.clear();
   muted.clear();
   excludedGroups.clear();
   $('size').value = DEFAULT_LEVEL;
@@ -487,7 +494,8 @@ function sharedSearchState() {
   if (required.length) shared.r = required;
   if (excluded.length) shared.x = excluded;
   if (excludedGroups.size) shared.xg = [...excludedGroups].sort();
-
+  if (starLevels.size) shared.st = Object.fromEntries([...starLevels]
+    .sort(([a], [b]) => a.localeCompare(b)));
   const costs = [...costOn].sort((a, b) => a - b);
   const defaults = allCosts();
   if (costs.length !== defaults.length
@@ -545,6 +553,11 @@ function applySharedSearchState(shared) {
   }
 
   const championKeys = new Set(DB.champions.map(champion => champion.key));
+  if (shared.st && typeof shared.st === 'object' && !Array.isArray(shared.st)) {
+    for (const [key, value] of Object.entries(shared.st).slice(0, DB.champions.length)) {
+      if (championKeys.has(key) && TraitCount.normalizeStars(value)) starLevels.set(key, value);
+    }
+  }
   const strings = (value, limit) => Array.isArray(value)
     ? value.filter(item => typeof item === 'string').slice(0, limit)
     : [];
@@ -619,6 +632,7 @@ function applySharedSearchState(shared) {
       size: +$('size').value,
       emblems,
       muted: mutedIndexes,
+      stars: Object.fromEntries(starLevels),
     });
     if (validated.error) {
       dropped++;
@@ -936,7 +950,7 @@ function defaultSavedSearchName() {
   if (query) return query;
   if (reqTraits.length) {
     const { key, n } = reqTraits[0];
-    return `${DB.traits[key]?.name || key} ${n}`;
+    return `${traitCountLabel(DB.traits[key], n)} ${DB.traits[key]?.name || key}`;
   }
   const champion = DB.champions.find(unit => {
     const v = state.get(unit.key);
@@ -1171,7 +1185,7 @@ function queueMainSolver(message) {
 function ensureSolver() {
   if (solverBroken || solverWorker) return;
   try {
-    solverWorker = new Worker('solver-worker.js?v=set19-16.23.1');
+    solverWorker = new Worker('solver-worker.js?v=kda-stars-1');
   } catch (err) {
     failMainSolver(String(err && err.message || err));
     return;
@@ -1242,7 +1256,7 @@ function ensureWorkers(count, callback) {
   const epoch = ++workerEpoch;
   let started = 0;
   for (let i = 0; i < count; i++) {
-    const worker = new Worker('worker.js?v=set19-16.23.1');
+    const worker = new Worker('worker.js?v=kda-stars-1');
     worker.onmessage = event => {
       if (epoch !== workerEpoch) return;
       if (event.data.type === 'ready') {
@@ -1641,10 +1655,50 @@ function setPoolView(view) {
   void syncSearchUrl(searchGeneration);
 }
 
+function starBadgeHtml(key) {
+  const value = starLevels.get(key);
+  return value ? `<span class="starlevel" title="${value}-star" aria-label="${value}-star">${'\u2605'.repeat(value)}</span>` : '';
+}
+
+function syncStarBadge(tile, key) {
+  let stack = tile.querySelector('.cornerbadges');
+  const old = stack?.querySelector('.starlevel');
+  const value = starBadgeHtml(key);
+  if (!value) {
+    old?.remove();
+    if (stack && !stack.children.length) stack.remove();
+    return;
+  }
+  if (!stack) {
+    stack = document.createElement('span');
+    stack.className = 'cornerbadges';
+    tile.appendChild(stack);
+  }
+  if (old) old.outerHTML = value;
+  else stack.insertAdjacentHTML('beforeend', value);
+}
+
+function setStarLevel(key, value) {
+  if (state.get(key) !== 1) return;
+  const stars = value == null ? null : TraitCount.normalizeStars(Number(value));
+  if (stars) starLevels.set(key, stars);
+  else starLevels.delete(key);
+  for (const tile of document.querySelectorAll('.u[data-key], .uc[data-key]')) {
+    if (tile.dataset.key === key) syncStarBadge(tile, key);
+  }
+  refreshHoverUnitCard(key);
+  if (sheetKind === 'unit' && sheetKey === key && sheetEl) {
+    sheetEl.querySelector('.sheetbody').innerHTML = unitCard(key);
+    sheetEl.querySelector('.sheetfoot').innerHTML = sheetActions('unit', key);
+  }
+  run();
+}
+
 function setUnitState(key, value) {
   const champion = DB.champions.find(unit => unit.key === key);
   if (champion && isGroupExcluded(champion)) return;
   state.set(key, value);
+  refreshHoverUnitCard(key);
   for (const tile of document.querySelectorAll('.u[data-key], .uc[data-key]')) {
     if (tile.dataset.key !== key) continue;
     tile.classList.toggle('req', value === 1);
@@ -1668,8 +1722,9 @@ function addUnit(el, c, group) {
       : '';
     const collabBadge = activeCollabGroup && c.traits.includes('Collab')
       ? collabBadgeHtml() : '';
-    d.innerHTML = `<img loading="lazy" src="${c.icon}" alt="">
-      ${portraitRoleBadge(c)}${cornerBadges(unlockBadge + collabBadge)}<span class="cst c${c.cost}">${c.cost}</span><span class="nm">${c.name}</span>`;
+    d.innerHTML = `<img loading="lazy" src="${c.icon}" alt="">` +
+      `${portraitRoleBadge(c)}${cornerBadges(unlockBadge + collabBadge + starBadgeHtml(c.key))}` +
+      `<span class="cst c${c.cost}">${c.cost}</span><span class="nm">${c.name}</span>`;
     const value = isGroupExcluded(c) ? 2 : (state.get(c.key) || 0);
     d.classList.toggle('req', value === 1);
     d.classList.toggle('exc', value === 2);
@@ -1752,7 +1807,8 @@ function activeChips() {
   }
   for (const { key, n } of reqTraits) {
     const t = DB.traits[key];
-    if (t) out.push(chipHtml('trait', key, n + ' ' + t.name, t.icon, 'req'));
+    const label = traitCountLabel(t, n) + ' ' + t.name;
+    if (t) out.push(chipHtml('trait', key, label, t.icon, 'req'));
   }
   for (const key of muted) {
     const t = DB.traits[key];
@@ -2058,7 +2114,7 @@ function renderTraitGrid() {
     // in-game trait pip instead of a flat green count
     d.classList.remove('s-bronze', 's-silver', 's-gold', 's-chromatic', 's-prismatic', 's-unique');
     if (r && !m) d.classList.add('s-' + styleAt(DB.traits[r.key], r.n));
-    d.querySelector('.tgv').textContent = m ? '—' : (r ? r.n : '');
+    d.querySelector('.tgv').textContent = m ? '—' : (r ? traitCountLabel(DB.traits[r.key], r.n) : '');
   }
   $('reqTN').textContent = reqTraits.length + (muted.size ? ` · ${muted.size} muted` : '');
 }
@@ -2182,15 +2238,19 @@ function traitCard(key) {
   const details = (t.details || []).map(detail =>
     `<div class="tdetail">${abilityLine(detail)}</div>`).join('');
   const detailList = details ? `<div class="tdetails">${details}</div>` : '';
+  const countNote = t.countBy === 'stars'
+    ? `<p class="clead">Counts total star level of K/DA champions. Units without a set star level count as 2\u2605.</p>`
+    : '';
   const rows = (t.bp || []).map((n, i) => {
     const content = (tiers[i] || '') + (i === 0 ? upgradeList : '');
+    const label = traitCountLabel(t, n);
     return content
-      ? `<div class="crow"><span class="cbp ${styleAt(t, n)}">${n}</span><span class="ctx">${content}</span></div>`
-      : `<div class="crow"><span class="cbp ${styleAt(t, n)}">${n}</span></div>`;
+      ? `<div class="crow"><span class="cbp ${styleAt(t, n)}">${label}</span><span class="ctx">${content}</span></div>`
+      : `<div class="crow"><span class="cbp ${styleAt(t, n)}">${label}</span></div>`;
   }).join('');
   return `<div class="chd">${t.icon ? `<img src="${t.icon}">` : ''}
-      <div><b>${t.name}</b><span class="csub">${(t.bp || []).join(' / ')}</span></div></div>` +
-    (lead ? `<p class="clead">${lead}</p>` : '') + detailList + rows + traitUnitStrip(key);
+      <div><b>${t.name}</b><span class="csub">${(t.bp || []).map(n => traitCountLabel(t, n)).join(' / ')}</span></div></div>` +
+    (lead ? `<p class="clead">${lead}</p>` : '') + countNote + detailList + rows + traitUnitStrip(key);
 }
 
 function abilityDescription(ability) {
@@ -2207,6 +2267,19 @@ function abilityDescription(ability) {
       `<div class="amodetext">${abilityText(section.desc)}</div></div>`;
   }).join('');
   return `<div class="asections">${sections}</div>`;
+}
+
+function unitStarControls(champion) {
+  if (state.get(champion.key) !== 1) return '';
+  const selected = starLevels.get(champion.key);
+  const choices = [1, 2, 3].map(value =>
+    `<button type="button" class="starchoice${selected === value ? ' on' : ''}" ` +
+    `data-star-unit="${champion.key}" data-stars="${value}" ` +
+    `aria-pressed="${selected === value}">${value}\u2605</button>`).join('');
+  return `<div class="starcontrols"><span>Unit star level</span><div class="starchoices">${choices}` +
+    `<button type="button" class="starchoice default${selected ? '' : ' on'}" ` +
+    `data-star-unit="${champion.key}" data-stars="" aria-pressed="${!selected}">Default (2\u2605)</button>` +
+    `</div><small>Unset counts as 2\u2605 for K/DA.</small></div>`;
 }
 
 function unitCard(key) {
@@ -2259,8 +2332,18 @@ function unitCard(key) {
   const stats = body ? `<div class="cstats">${body}</div>` : '';
   return `<div class="chd">${c.icon ? `<img class="sq" src="${c.icon}">` : ''}
       <div><b>${c.name}</b><span class="csub k${c.cost}">${c.cost} cost</span></div></div>
-    <div class="cchs">${traits}</div>${role}${unlock}${stats}${ability}`;
+    <div class="cchs">${traits}</div>${role}${unlock}${stats}${ability}${unitStarControls(c)}`;
 }
+
+document.addEventListener('click', event => {
+  const choice = event.target.closest('[data-star-unit][data-stars]');
+  if (!choice) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const key = choice.dataset.starUnit;
+  const value = choice.dataset.stars === '' ? null : Number(choice.dataset.stars);
+  setStarLevel(key, value);
+});
 
 // ---------- touch info sheet ----------
 // Hover cards are pointer-only. On a touch device tapping a tile went
@@ -2295,10 +2378,11 @@ function sheetActions(kind, key) {
   }
   if (kind === 'unit') {
     const st = state.get(key) || 0;
-    return '<button class="sheetbtn' + (st === 1 ? ' on' : '') + '" data-act="req">' +
+    return '<div class="sheetrow">' +
+      '<button class="sheetbtn' + (st === 1 ? ' on' : '') + '" data-act="req">' +
       (st === 1 ? 'Required \u2713' : 'Require') + '</button>' +
       '<button class="sheetbtn' + (st === 2 ? ' on' : '') + '" data-act="exc">' +
-      (st === 2 ? 'Excluded \u2713' : 'Exclude') + '</button>';
+      (st === 2 ? 'Excluded \u2713' : 'Exclude') + '</button></div>';
   }
   // Traits have several breakpoints, so offer them directly rather than
   // making someone tap through the cycle to reach the tier they want.
@@ -2308,7 +2392,8 @@ function sheetActions(kind, key) {
   let out = '<div class="sheetbp">';
   for (const n of bp) {
     const on = cur && cur.n === n ? ' on' : '';
-    out += '<button class="sheetbtn bp' + on + '" data-act="bp" data-n="' + n + '">' + n + '</button>';
+    out += '<button class="sheetbtn bp' + on + '" data-act="bp" data-n="' + n + '">' +
+      traitCountLabel(DB.traits[key], n) + '</button>';
   }
   out += '</div><div class="sheetrow">';
   out += '<button class="sheetbtn' + (ign ? ' on' : '') + '" data-act="exc">' +
@@ -2401,6 +2486,11 @@ function onSheetAction(e) {
     const st = state.get(sheetKey) || 0;
     const want = act === 'req' ? 1 : 2;
     setUnitState(sheetKey, st === want ? 0 : want);
+    if (act === 'req' && state.get(sheetKey) === 1) {
+      sheetEl.querySelector('.sheetbody').innerHTML = unitCard(sheetKey);
+      sheetEl.querySelector('.sheetfoot').innerHTML = sheetActions('unit', sheetKey);
+      return;
+    }
   } else {
     const cur = reqTraits.find(r => r.key === sheetKey);
     if (act === 'bp') {
@@ -2426,11 +2516,17 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeSheet();
 });
 let cardEl = null;
-function hideCard() { if (cardEl) cardEl.classList.remove('show'); }
+function hideCard() {
+  if (!cardEl) return;
+  cardEl.classList.remove('show', 'interactive');
+  delete cardEl.dataset.unitKey;
+}
 
 function showCard(html, ev) {
   if (!cardEl) { cardEl = document.createElement('div'); cardEl.id = 'card'; document.body.appendChild(cardEl); }
+  delete cardEl.dataset.unitKey;
   cardEl.innerHTML = html;
+  cardEl.classList.toggle('interactive', html.includes('class="starcontrols"'));
   cardEl.classList.add('show');
   const r = cardEl.getBoundingClientRect();
   const pad = 12;
@@ -2439,6 +2535,18 @@ function showCard(html, ev) {
   if (y + r.height > innerHeight - pad) y = innerHeight - r.height - pad;
   cardEl.style.left = Math.max(pad, x) + 'px';
   cardEl.style.top = Math.max(pad, y) + 'px';
+}
+
+function showUnitCard(key, ev) {
+  showCard(unitCard(key), ev);
+  cardEl.dataset.unitKey = key;
+}
+
+function refreshHoverUnitCard(key) {
+  if (!cardEl || cardEl.dataset.unitKey !== key) return;
+  const html = unitCard(key);
+  cardEl.innerHTML = html;
+  cardEl.classList.toggle('interactive', html.includes('class="starcontrols"'));
 }
 
 // iOS synthesises mouseover on tap, so an unguarded hover listener races
@@ -2450,6 +2558,7 @@ function canHover() {
 
 document.addEventListener('mouseover', e => {
   if (!canHover()) return;
+  if (e.target.closest('#card')) return;
   // "?" header affordance: same card, plain text, newlines become breaks
   const q = e.target.closest('.q[data-tip]');
   if (q) return showCard(q.dataset.tip.split('\n')
@@ -2457,7 +2566,7 @@ document.addEventListener('mouseover', e => {
   const tEl = e.target.closest('.tg[data-key], .tb[data-tk]');
   if (tEl) return showCard(traitCard(tEl.dataset.key || tEl.dataset.tk), e);
   const uEl = e.target.closest('.u[data-key], .uc[data-key], .upchamp[data-key]');
-  if (uEl) return showCard(unitCard(uEl.dataset.key), e);
+  if (uEl) return showUnitCard(uEl.dataset.key, e);
   hideCard();
 });
 document.addEventListener('mouseleave', hideCard);
@@ -2478,6 +2587,7 @@ function buildSearchOptions() {
   const tkeys = Object.keys(DB.traits);
   return {
     size, maxWaste: +$('waste').value, reqIdx, poolIdx, emblems: [...emblems],
+    stars: Object.fromEntries(starLevels),
     reqTraits: reqTraits.map(r => ({ t: tkeys.indexOf(r.key), n: r.n }))
                         .filter(r => r.t >= 0),
     muted: [...muted].map(k => tkeys.indexOf(k)).filter(t => t >= 0),
@@ -2528,7 +2638,8 @@ async function executeSearch(generation) {
   recordMetric('requests');
   void syncSearchUrl(generation);
   const opts = buildSearchOptions();
-  const version = `${algorithmVersion}:${DB.builtAt || DB.gameBuild || DB.set}`;
+  const version = `${algorithmVersion}:${DB.builtAt || DB.gameBuild || DB.set}` +
+    (Object.values(DB.traits).some(trait => trait.countBy === 'stars') ? ':star-count-v1' : '');
   const key = searchCacheKey(version, opts);
 
   const memoryResult = memoryCacheGet(key);
@@ -2700,7 +2811,7 @@ function failUpgrade(message) {
 function ensureUpgradeWorker() {
   if (upgradeWorker || !upgradeState) return;
   try {
-    upgradeWorker = new Worker('solver-worker.js?v=set19-16.23.1');
+    upgradeWorker = new Worker('solver-worker.js?v=kda-stars-1');
   } catch (error) {
     failUpgrade(String(error && error.message || error));
     return;
@@ -2821,21 +2932,23 @@ function moveTraitPills(source, candidate, context) {
   const before = traitMap(source, context);
   const after = traitMap(candidate, context);
   const traitName = index => DB.traits[BOARD_TABLES.traitKeys[index]].name;
+  const countLabel = (index, count) =>
+    traitCountLabel(DB.traits[BOARD_TABLES.traitKeys[index]], count);
   const pills = [];
   const traits = [...new Set([...before.keys(), ...after.keys()])].sort((a, b) => a - b);
   for (const trait of traits) {
     const oldValue = before.get(trait);
     const newValue = after.get(trait);
     if (!oldValue) {
-      pills.push(traitPill('add', trait, `+ ${traitName(trait)} ${newValue.count}`));
+      pills.push(traitPill('add', trait, `+ ${traitName(trait)} ${countLabel(trait, newValue.count)}`));
     } else if (!newValue) {
-      pills.push(traitPill('remove', trait, `- ${traitName(trait)} ${oldValue.count}`));
+      pills.push(traitPill('remove', trait, `- ${traitName(trait)} ${countLabel(trait, oldValue.count)}`));
     } else if (newValue.count > oldValue.count) {
       pills.push(traitPill(
-        'add', trait, `+ ${traitName(trait)} ${oldValue.count} to ${newValue.count}`));
+        'add', trait, `+ ${traitName(trait)} ${countLabel(trait, oldValue.count)} to ${countLabel(trait, newValue.count)}`));
     } else if (newValue.count < oldValue.count) {
       pills.push(traitPill(
-        'remove', trait, `- ${traitName(trait)} ${oldValue.count} to ${newValue.count}`));
+        'remove', trait, `- ${traitName(trait)} ${countLabel(trait, oldValue.count)} to ${countLabel(trait, newValue.count)}`));
     }
   }
   return pills.length
@@ -3049,7 +3162,8 @@ function unitPortrait(c) {
   const unlockBadge = c.unlock?.desc ? unlockBadgeHtml() : '';
   return `<span class="uc k${c.cost}${req}" data-key="${c.key}" ` +
     `title="${c.name} — click to ${req ? 'clear requirement' : 'require'}">` +
-    `<img loading="lazy" src="${c.icon}" alt="${c.name}">${portraitRoleBadge(c)}${cornerBadges(unlockBadge)}` +
+    `<img loading="lazy" src="${c.icon}" alt="${c.name}">${portraitRoleBadge(c)}` +
+    `${cornerBadges(unlockBadge + starBadgeHtml(c.key))}` +
     `<span class="un">${c.name}</span></span>`;
 }
 
@@ -3159,9 +3273,11 @@ function compCard(r, { selected = false, showPreview = false, upgrade = false } 
     const key = tkeys[ti], t = DB.traits[key];
     const bp = breakpoints(t);
     const nxt = bp.find(x => x > n) || bp[bp.length - 1];
+    const countLabel = traitCountLabel(t, n);
+    const nextLabel = traitCountLabel(t, nxt);
     return `<span class="tb dead" data-tk="${key}" data-tn="${n}" ` +
-      `title="${t.name} ${n}/${nxt} — ${nxt - n} more to activate">` +
-      `${t.icon ? `<img src="${t.icon}">` : ''}<b>${n}<i>/${nxt}</i></b> ${t.name}</span>`;
+      `title="${t.name} ${countLabel}/${nextLabel} — ${traitCountLabel(t, nxt - n)} more to activate">` +
+      `${t.icon ? `<img src="${t.icon}">` : ''}<b>${countLabel}<i>/${nextLabel}</i></b> ${t.name}</span>`;
   }).join('');
 
   const deadN = (r.dead || []).length;
@@ -3178,10 +3294,12 @@ function compCard(r, { selected = false, showPreview = false, upgrade = false } 
     const uq = unique ? ' uq' : '';
     const ns = !unique && !canScore ? ' ns' : '';
     const mu = muted.has(key) ? ' mut' : '';
-    const ov = overBy[ti] ? ` <i class="ov" title="${overBy[ti]} trait point(s) past the ${t.name} breakpoint">+${overBy[ti]}</i>` : '';
+    const countLabel = traitCountLabel(t, n);
+    const overLabel = overBy[ti] ? traitCountLabel(t, overBy[ti]) : '';
+    const ov = overBy[ti] ? ` <i class="ov" title="${overLabel} trait point(s) past the ${t.name} breakpoint">+${overLabel}</i>` : '';
     const req = reqTraits.some(r => r.key === key) ? ' pin' : '';
     const nop = filterable(t) && canScore ? '' : ' nopin';
-    return `<span class="tb ${cls}${isEmb}${uq}${ns}${mu}${req}${nop}" data-tk="${key}" data-tn="${n}">${t.icon ? `<img src="${t.icon}">` : ''}<b>${n}</b> ${t.name}${ov}</span>`;
+    return `<span class="tb ${cls}${isEmb}${uq}${ns}${mu}${req}${nop}" data-tk="${key}" data-tn="${n}">${t.icon ? `<img src="${t.icon}">` : ''}<b>${countLabel}</b> ${t.name}${ov}</span>`;
   }).join('');
 
   const units = r.units.map(i => DB.champions[i])
@@ -3258,6 +3376,7 @@ function syncRequiredPortraits(card) {
   for (const portrait of card.querySelectorAll('.uc[data-key]')) {
     const v = state.get(portrait.dataset.key);
     portrait.classList.toggle('req', v === 1);
+    syncStarBadge(portrait, portrait.dataset.key);
   }
 }
 

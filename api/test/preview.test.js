@@ -119,6 +119,21 @@ test('Set 19 short-preview state applies Collab group membership while old paylo
   assert.ok(!legacy.featured?.traits.some(trait => trait.name === 'Collab' && trait.count === 3));
 });
 
+test('Set 19 short-preview stars change K/DA counts; legacy states default to 2-star units', () => {
+  const roster = ['DA_19_Ahri', 'DA_Evelynn19'];
+  const defaultPreview = previewState({ v: 2, set: '19', l: 2, sel: [roster] });
+  const starredPreview = previewState({
+    v: 2, set: '19', l: 2, sel: [roster], st: { DA_19_Ahri: 3 },
+  });
+  const kda = preview => preview.featured.traits.find(trait => trait.name === 'K/DA');
+  assert.equal(kda(defaultPreview).count, 4);
+  assert.equal(kda(defaultPreview).countLabel, '4\u2605');
+  assert.equal(defaultPreview.featured.stars.DA_19_Ahri, undefined);
+  assert.equal(kda(starredPreview).count, 5);
+  assert.equal(kda(starredPreview).countLabel, '5\u2605');
+  assert.equal(starredPreview.featured.stars.DA_19_Ahri, 3);
+});
+
 test('every champion has a bundled preview portrait', () => {
   const portraitDir = path.join(__dirname, '..', 'assets', 'champions');
   for (const champion of data.champions) {
@@ -215,7 +230,7 @@ test('API generated scoring files match the browser sources', () => {
       fs.readFileSync(path.join(root, 'web', 'traits', 'sets', setId, 'data.json'), 'utf8'),
       `Set ${setId} generated data drifted from its browser source`);
   }
-  for (const file of ['search-utils.js', 'board-score.js', 'collab.js', 'data.json']) {
+  for (const file of ['search-utils.js', 'trait-count.js', 'board-score.js', 'collab.js', 'data.json']) {
     assert.equal(
       fs.readFileSync(path.join(root, 'api', 'generated', file), 'utf8'),
       fs.readFileSync(path.join(root, 'web', 'traits', file), 'utf8'),

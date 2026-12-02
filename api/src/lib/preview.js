@@ -245,7 +245,7 @@ function previewTree(preview) {
                         border: '1px solid #3d485a', background: '#131822',
                         color: '#c8d0dc', fontSize: 20,
                       },
-                      children: `${trait.count} ${trait.name}`,
+                      children: `${trait.countLabel || trait.count} ${trait.name}`,
                     },
                   })),
                 },

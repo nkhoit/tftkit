@@ -1,8 +1,10 @@
 (function (root, factory) {
-  const api = factory(root.SearchUtils || require('./search-utils.js'));
+  const api = factory(
+    root.SearchUtils || require('./search-utils.js'),
+    root.TraitCount || require('./trait-count.js'));
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.BoardScore = api;
-}(typeof self !== 'undefined' ? self : globalThis, function (SU) {
+}(typeof self !== 'undefined' ? self : globalThis, function (SU, TraitCount) {
   'use strict';
 
   function tables(db) {
@@ -15,11 +17,8 @@
     });
     const points = db.champions.map(champion => {
       const row = new Map();
-      const weights = champion.traitPoints || {};
-      for (const key of champion.traits) {
-        if (!traitIndex.has(key)) continue;
-        const trait = traitIndex.get(key);
-        row.set(trait, (row.get(trait) || 0) + (weights[key] || 1));
+      for (const [key, value] of TraitCount.unitTraitPoints(champion, db.traits)) {
+        if (traitIndex.has(key)) row.set(traitIndex.get(key), value);
       }
       return row;
     });
@@ -28,6 +27,8 @@
     return {
       traitKeys,
       traitIndex,
+      traits: db.traits,
+      champions: db.champions,
       bps,
       floors,
       points,
@@ -39,24 +40,37 @@
     };
   }
 
-  function rosterCounts(T, roster, emblems) {
+  function pointsForChampion(T, champion, stars) {
+    const points = new Map();
+    const record = typeof champion === 'number' ? T.champions[champion] : champion;
+    if (!record) return points;
+    for (const [key, value] of TraitCount.unitTraitPoints(record, T.traits, stars)) {
+      if (T.traitIndex.has(key)) points.set(T.traitIndex.get(key), value);
+    }
+    return points;
+  }
+
+  function rosterCounts(T, roster, emblems, stars) {
     const counts = new Int32Array(T.traitKeys.length);
     const emblemCounts = new Int32Array(T.traitKeys.length);
     for (const emblem of emblems || []) {
       const trait = typeof emblem === 'string' ? T.traitIndex.get(emblem) : emblem;
       if (trait >= 0 && trait < counts.length) {
-        counts[trait]++;
-        emblemCounts[trait]++;
+        const key = T.traitKeys[trait];
+        counts[trait] += TraitCount.emblemContribution(T.traits[key]);
+        emblemCounts[trait] += TraitCount.emblemContribution(T.traits[key]);
       }
     }
     for (const champion of roster) {
-      for (const [trait, points] of T.points[champion]) counts[trait] += points;
+      for (const [trait, points] of pointsForChampion(T, champion, stars)) {
+        counts[trait] += points;
+      }
     }
     return { counts, emblemCounts };
   }
 
-  function scoreRoster(db, T, roster, emblems, muted) {
-    const { counts } = rosterCounts(T, roster, emblems);
+  function scoreRoster(db, T, roster, emblems, muted, stars) {
+    const { counts } = rosterCounts(T, roster, emblems, stars);
     const mutedSet = new Set(muted || []);
     let gold = 0, usedSlots = 0;
     for (const champion of roster) {
@@ -101,14 +115,14 @@
     };
   }
 
-  function minimumSlots(T, roster, emblemCounts, trait, target) {
+  function minimumSlots(T, roster, emblemCounts, trait, target, stars) {
     const needed = Math.max(0, target - emblemCounts[trait]);
     if (!needed) return 0;
     const best = new Int16Array(needed + 1);
     best.fill(32767);
     best[0] = 0;
     for (const champion of roster) {
-      const points = T.points[champion].get(trait);
+      const points = pointsForChampion(T, champion, stars).get(trait);
       if (!points) continue;
       for (let have = needed - 1; have >= 0; have--) {
         if (best[have] === 32767) continue;
@@ -119,7 +133,7 @@
     return best[needed];
   }
 
-  function unlockedBonus(T, roster, counts, emblemCounts, size) {
+  function unlockedBonus(T, roster, counts, emblemCounts, size, stars) {
     const pending = [];
     for (let trait = 0; trait < T.teamSize.length; trait++) {
       let active = null;
@@ -130,7 +144,7 @@
     let bonus = 0;
     while (pending.length) {
       const index = pending.findIndex(rule =>
-        minimumSlots(T, roster, emblemCounts, rule.trait, rule.min) <= capacity);
+        minimumSlots(T, roster, emblemCounts, rule.trait, rule.min, stars) <= capacity);
       if (index < 0) break;
       const [rule] = pending.splice(index, 1);
       capacity += rule.slots;
@@ -172,17 +186,18 @@
     }
     const emblems = options.emblems || [];
     const muted = options.muted || [];
-    const { counts, emblemCounts } = rosterCounts(T, indexes, emblems);
-    const bonus = unlockedBonus(T, indexes, counts, emblemCounts, size);
+    const stars = options.stars || {};
+    const { counts, emblemCounts } = rosterCounts(T, indexes, emblems, stars);
+    const bonus = unlockedBonus(T, indexes, counts, emblemCounts, size, stars);
     const slots = indexes.reduce((total, index) => total + T.slots[index], 0);
     if (slots !== size + bonus) {
       return { error: 'Roster does not fill the available team slots.' };
     }
     return {
       indexes,
-      row: scoreRoster(db, T, indexes, emblems, muted),
+      row: scoreRoster(db, T, indexes, emblems, muted, stars),
     };
   }
 
-  return { rosterCounts, scoreRoster, tables, unlockedBonus, validateRoster };
+  return { pointsForChampion, rosterCounts, scoreRoster, tables, unlockedBonus, validateRoster };
 }));

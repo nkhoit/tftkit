@@ -1,10 +1,13 @@
 import json
+import sys
 import unittest
 from collections import Counter
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import build_set19
 DATA_PATH = ROOT / "web" / "traits" / "data.json"
 
 
@@ -20,6 +23,15 @@ class TestSet19Data(unittest.TestCase):
         self.assertEqual(len(self.data["champions"]), 94)
         self.assertEqual(Counter(c["cost"] for c in self.data["champions"]),
                          {1: 15, 2: 18, 3: 16, 4: 22, 5: 19, 7: 4})
+
+    def test_kda_star_counting_is_explicit_and_builder_patch_is_narrow(self):
+        self.assertEqual(self.data["traits"]["KDA"]["countBy"], "stars")
+        fixture = json.loads(json.dumps(self.data))
+        fixture["traits"]["KDA"].pop("countBy")
+        original = json.loads(json.dumps(fixture))
+        build_set19.apply_count_semantics(fixture)
+        original["traits"]["KDA"]["countBy"] = "stars"
+        self.assertEqual(fixture, original)
 
     def test_official_traits_and_champion_trait_links_are_complete(self):
         self.assertEqual(len(self.data["traits"]), 50)

@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 
 const BoardScore = require('../../generated/board-score.js');
 const Collab = require('../../generated/collab.js');
+const TraitCount = require('../../generated/trait-count.js');
 const dataBySet = {
   '18': require('../../generated/sets/18/data.json'),
   '19': require('../../generated/sets/19/data.json'),
@@ -42,6 +43,16 @@ function expandedEmblems(state, data) {
   return emblems;
 }
 
+function selectedStars(state, data) {
+  const valid = new Set(data.champions.map(champion => champion.key));
+  const stars = {};
+  if (!state.st || typeof state.st !== 'object' || Array.isArray(state.st)) return stars;
+  for (const [key, value] of Object.entries(state.st).slice(0, data.champions.length)) {
+    if (valid.has(key) && TraitCount.normalizeStars(value)) stars[key] = value;
+  }
+  return stars;
+}
+
 function teamProfile(champions, data) {
   const profile = { tanks: 0, AD: 0, AP: 0, Hybrid: 0 };
   for (const champion of champions) {
@@ -61,6 +72,7 @@ function previewState(state) {
   const tables = BoardScore.tables(data);
   const size = Number.isInteger(state.l) && state.l >= 2 && state.l <= 10 ? state.l : 8;
   const emblems = expandedEmblems(state, data);
+  const stars = selectedStars(state, data);
   const muted = strings(state.m, 35)
     .filter(key => data.traits[key] && Number.isFinite(SearchUtils.scoreFloor(data.traits[key])))
     .map(key => tables.traitIndex.get(key));
@@ -69,7 +81,7 @@ function previewState(state) {
   const seen = new Set();
   for (const roster of Array.isArray(state.sel) ? state.sel.slice(0, 12) : []) {
     const validated = BoardScore.validateRoster(data, tables, roster, {
-      size, emblems, muted,
+      size, emblems, muted, stars,
     });
     if (validated.error) {
       dropped++;
@@ -79,15 +91,23 @@ function previewState(state) {
     if (seen.has(signature)) continue;
     seen.add(signature);
     const champions = validated.indexes.map(index => data.champions[index]);
+    const selectedStarLevels = Object.fromEntries(roster.filter(key => stars[key])
+      .map(key => [key, stars[key]]));
+    const traits = validated.row.active.slice(0, 10).map(([trait, count]) => {
+      const info = data.traits[tables.traitKeys[trait]];
+      return {
+        count,
+        countLabel: info.countBy === 'stars' ? `${count}\u2605` : String(count),
+        name: info.name,
+      };
+    });
     selected.push({
       keys: roster.slice(),
+      stars: selectedStarLevels,
       champions,
       profile: teamProfile(champions, data),
       row: validated.row,
-      traits: validated.row.active.slice(0, 10).map(([trait, count]) => ({
-        count,
-        name: data.traits[tables.traitKeys[trait]].name,
-      })),
+      traits,
     });
   }
   return {
@@ -99,6 +119,7 @@ function previewState(state) {
     selected,
     set,
     size,
+    stars,
   };
 }
 
