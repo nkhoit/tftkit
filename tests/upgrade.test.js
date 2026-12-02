@@ -10,6 +10,21 @@ const tables = LpModel.tables(db);
 const allPool = db.champions.map((_, index) => index);
 let highsPromise = null;
 
+function capacityFixture(min = 2, ownerCount = 1, totalCount = 4) {
+  return {
+    traits: {
+      Capacity: {
+        key: 'Capacity', name: 'Capacity', bp: [min],
+        styles: [{ style: 'gold', min }], teamSize: [{ min, slots: 1 }],
+      },
+    },
+    champions: Array.from({ length: totalCount }, (_, index) => ({
+      key: `unit-${index}`, name: `Unit ${index}`, cost: 1,
+      traits: index < ownerCount ? ['Capacity'] : [],
+    })),
+  };
+}
+
 async function highsSolver() {
   if (highsPromise) return highsPromise;
   let loader;
@@ -172,23 +187,22 @@ test('required traits cannot be malformed or silently unavailable', () => {
 });
 
 test('capacity bonus supports emblem-only unlocks but rejects insufficient reach', () => {
-  const trait = tables.teamSize.findIndex(tiers => tiers.length);
-  assert.ok(trait >= 0, 'generated data has a capacity trait');
-  const tier = tables.teamSize[trait][0];
-  const poolWithoutTrait = allPool.filter(index => !tables.points[index].has(trait));
-  assert.ok(poolWithoutTrait.length);
-
+  const fixture = capacityFixture(2, 1, 4);
+  const fixtureTables = LpModel.tables(fixture);
+  const trait = fixtureTables.traitIndex.get('Capacity');
+  const tier = fixtureTables.teamSize[trait][0];
+  const pool = fixture.champions.map((_, index) => index);
+  const poolWithoutTrait = pool.filter(index => !fixtureTables.points[index].has(trait));
   const base = {
-    size: 8,
+    size: 2,
     maxWaste: 99,
     bonus: tier.slots,
     reqIdx: [],
     poolIdx: poolWithoutTrait,
-    tables,
+    tables: fixtureTables,
   };
-  assert.equal(LpModel.buildLP(db, { ...base, emblems: [] }), null);
-
-  const built = LpModel.buildLP(db, {
+  assert.equal(LpModel.buildLP(fixture, { ...base, emblems: [] }), null);
+  const built = LpModel.buildLP(fixture, {
     ...base,
     emblems: Array(tier.min).fill(trait),
   });
@@ -245,14 +259,16 @@ test('capacity bonus is infeasible before its trait fits in base slots',
   { timeout: 120000 }, async () => {
     const highs = await highsSolver();
     if (!highs) return;
-    const bonus = Math.max(...LpModel.bonusOptions(tables));
-    const built = LpModel.buildLP(db, {
-      size: 8,
+    const fixture = capacityFixture(3, 3, 4);
+    const fixtureTables = LpModel.tables(fixture);
+    const pool = fixture.champions.map((_, index) => index);
+    const built = LpModel.buildLP(fixture, {
+      size: 2,
       maxWaste: 99,
-      bonus,
+      bonus: 1,
       reqIdx: [],
-      poolIdx: allPool,
-      tables,
+      poolIdx: pool,
+      tables: fixtureTables,
       sortMode: 'live',
       sortMode2: 'tier',
     });
@@ -306,21 +322,11 @@ test('exact keep solves retain user pins and the requested overlap',
     assert.ok(required.every(index => row.units.includes(index)));
   });
 
-test('Rival tier ordering matches brute force and the shared comparator',
+test('Set 19 tier ordering matches brute force and the shared comparator',
   { timeout: 120000 }, async () => {
     const highs = await highsSolver();
     if (!highs) return;
-    const names = [
-      'KhaZix', 'Rengar', 'Shen', 'Azir', 'Cassiopeia', 'Taric', 'Ornn',
-      'Cinderling', 'Maokai', 'KogMaw', 'Warwick', 'Krug',
-      'AncientSentinel', 'Kennen', 'Draven', 'Vi',
-    ];
-    const pool = names.map(name => {
-      const index = db.champions.findIndex(champion =>
-        champion.key === name || champion.name.replace(/[^A-Za-z0-9]/g, '') === name);
-      assert.ok(index >= 0, `${name} exists in generated data`);
-      return index;
-    });
+    const pool = db.champions.slice(0, 16).map((_, index) => index);
     const options = {
       size: 6,
       maxWaste: 6,

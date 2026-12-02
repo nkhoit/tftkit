@@ -6,14 +6,13 @@ This stitches:
   - CommunityDragon trait breakpoints + display names
   - CommunityDragon champion stats, abilities, and icons
 
-Usage: python3 build_set.py --set N [--out web/traits/data.json]
+Usage: python3 build_set.py --set N [--out path]
 """
 import argparse, json, os, re, sys, urllib.request, urllib.error, datetime, hashlib, concurrent.futures, html, tempfile
 import subprocess
-import xxhash
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "web", "traits", "data.json")
+OUT = os.path.join(HERE, "web", "traits", "sets", "18", "data.json")
 UA = {"User-Agent": "Mozilla/5.0 (kuro-tft-perfect)"}
 PBE = "https://raw.communitydragon.org/pbe"
 CD_TFT = PBE + "/cdragon/tft/en_us.json"
@@ -232,6 +231,7 @@ def lolchess_champions():
 
 def rst_hash(key):
     """PBE uses RST v5: lowercase XXH3-64, retaining the low 38 bits."""
+    import xxhash
     return "{%010x}" % (xxhash.xxh3_64_intdigest(key.lower()) & ((1 << 38) - 1))
 
 
@@ -423,6 +423,10 @@ def main(argv=None):
     ap.add_argument("--set", type=int, required=True, help="TFT set number")
     ap.add_argument("--out", default=None, help="output data.json path")
     args = ap.parse_args(argv)
+    if args.set == 19:
+        from build_set19 import build as build_set19
+        build_set19(args.out)
+        return
     configure(load_set_config(args.set))
     out_arg = args.out or OUT
     os.makedirs(BUILD_CACHE, exist_ok=True)

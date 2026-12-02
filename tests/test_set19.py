@@ -1,0 +1,54 @@
+import json
+import unittest
+from collections import Counter
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA_PATH = ROOT / "web" / "traits" / "data.json"
+
+
+class TestSet19Data(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.data = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+
+    def test_set19_metadata_and_official_roster_distribution(self):
+        self.assertEqual(self.data["set"], "set19")
+        self.assertEqual(self.data["setName"], "Prismatic Tour")
+        self.assertEqual(self.data["gameBuild"], "16.23.1")
+        self.assertEqual(len(self.data["champions"]), 94)
+        self.assertEqual(Counter(c["cost"] for c in self.data["champions"]),
+                         {1: 15, 2: 18, 3: 16, 4: 22, 5: 19, 7: 4})
+
+    def test_official_traits_and_champion_trait_links_are_complete(self):
+        self.assertEqual(len(self.data["traits"]), 50)
+        self.assertIn("MysticalInstrument", self.data["traits"])
+        self.assertTrue(self.data["traits"]["MysticalInstrument"].get("nonScoring"))
+        self.assertNotIn("Coven", self.data["traits"])
+        for champion in self.data["champions"]:
+            self.assertTrue(champion["traits"])
+            self.assertEqual(len(champion["traits"]), len(set(champion["traits"])))
+            self.assertTrue(set(champion["traits"]).issubset(self.data["traits"]))
+
+    def test_source_data_and_unlocked_champion_conditions_are_exposed(self):
+        self.assertIn("Data Dragon", self.data["source"])
+        self.assertIn("LoLChess", self.data["source"])
+        self.assertIn("Blitz", self.data["source"])
+        self.assertTrue(all(c.get("icon", "").startswith(
+            "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/tft-champion/")
+            for c in self.data["champions"]))
+        unlocked = [c for c in self.data["champions"] if c.get("unlock")]
+        self.assertTrue(unlocked)
+        self.assertTrue(all(c["unlock"].get("desc") for c in unlocked))
+
+    def test_cost_seven_is_in_precomputed_search_pool(self):
+        precomputed = json.loads((ROOT / "web" / "traits" /
+                                  "precomputed-default.json").read_text())
+        query = json.loads(precomputed["queryKey"])
+        self.assertTrue(any(self.data["champions"][i]["cost"] == 7
+                            for i in query["poolIdx"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

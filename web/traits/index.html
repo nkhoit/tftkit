@@ -16,13 +16,16 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#4ade80">
 <link rel="stylesheet" href="/shared/tokens.css">
-<link rel="stylesheet" href="style.css?v=milp-hybrid-v9">
+<link rel="stylesheet" href="style.css?v=coexist-2">
 </head>
 <body>
 <header>
   <a class="kit" href="/">TFT<span>KIT</span></a>
   <h1>Trait <span class="beta">Explorer</span></h1>
-  <span class="setname">Set 18 · Enchanted Wilds</span>
+  <label class="set-select setname">
+    <span class="sr-only">Select TFT set</span>
+    <select id="setSelector" aria-label="Select TFT set"></select>
+  </label>
   <div class="meta" id="meta">loading…</div>
   <div class="spacer"></div>
   <label class="newexp" title="Use only the experimental anytime local search. Results are sampled, not optimal.">
@@ -167,14 +170,15 @@ Deep uses the full search budget.">?</i></h2>
   </main>
 </div>
 
-<script src="search-utils.js?v=milp-hybrid-v9"></script>
-<script src="board-score.js?v=milp-hybrid-v9"></script>
-<script src="comp-quality.js?v=milp-hybrid-v9"></script>
-<script src="local-search.js?v=milp-hybrid-v9"></script>
-<script src="solver-scheduler.js?v=milp-hybrid-v9"></script>
-<script src="saved-searches.js?v=milp-hybrid-v9"></script>
-<script src="share-state.js?v=milp-hybrid-v9"></script>
-<script src="team-code.js?v=milp-hybrid-v9"></script>
-<script src="app.js?v=milp-hybrid-v9"></script>
+<script src="search-utils.js?v=set19-16.23.1"></script>
+<script src="board-score.js?v=set19-16.23.1"></script>
+<script src="comp-quality.js?v=set19-16.23.1"></script>
+<script src="local-search.js?v=set19-16.23.1"></script>
+<script src="solver-scheduler.js?v=set19-16.23.1"></script>
+<script src="saved-searches.js?v=set19-16.23.1"></script>
+<script src="share-state.js?v=set19-16.23.1"></script>
+<script src="set-selection.js?v=coexist-2"></script>
+<script src="team-code.js?v=set19-16.23.1"></script>
+<script src="app.js?v=coexist-2"></script>
 </body>
 </html>

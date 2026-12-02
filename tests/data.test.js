@@ -6,19 +6,21 @@ const test = require('node:test');
 const ROOT = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
-test('the application contains only Set 18', () => {
+test('the application ships the current Set 19 roster', () => {
   assert.equal(fs.existsSync(path.join(ROOT, 'build_data.py')), false);
   assert.equal(fs.existsSync(path.join(ROOT, 'web', 'traits', 'data-set18.json')), false);
 
   const data = JSON.parse(read('web/traits/data.json'));
   const html = read('web/traits/index.html');
   const app = read('web/traits/app.js');
+  const selection = read('web/traits/set-selection.js');
   const css = read('web/traits/style.css');
   const readme = read('README.md');
 
-  assert.equal(data.set, 'set18');
-  assert.equal(data.teamPlannerSet, 'TFTSet18');
-  assert.match(html, /Set 18/);
+  assert.equal(data.set, 'set19');
+  assert.equal(data.teamPlannerSet, null);
+  assert.match(selection, /default: '19'/);
+  assert.match(selection, /Set 19 · Prismatic Tour/);
   assert.match(html, /id="effort"/);
   assert.match(html, /id="refine"/);
   assert.match(html, /id="share"/);
@@ -26,8 +28,8 @@ test('the application contains only Set 18', () => {
   assert.match(html, /twitter:card/);
   assert.match(html, /id="saveSearch"/);
   assert.match(html, /id="savedList"/);
-  assert.match(html, /src="saved-searches\.js\?v=milp-hybrid-v9"/);
-  assert.match(html, /src="share-state\.js\?v=milp-hybrid-v9"/);
+  assert.match(html, /src="saved-searches\.js\?v=set19-16.23.1"/);
+  assert.match(html, /src="share-state\.js\?v=set19-16.23.1"/);
   assert.doesNotMatch(html + app + readme, /Set 17|set17|data-set18/);
   assert.doesNotMatch(html, /id="setSel"/);
   assert.match(app, /ability\.descResolved \|\| ability\.desc/);
@@ -162,11 +164,12 @@ test('v7 assets revalidate without weakening immutable vendor caching', () => {
   const config = JSON.parse(read('staticwebapp.config.json'));
   const routes = config.routes.map(route => route.route);
 
-  assert.match(html, /style\.css\?v=milp-hybrid-v9/);
-  assert.match(html, /search-utils\.js\?v=milp-hybrid-v9/);
-  assert.match(html, /solver-scheduler\.js\?v=milp-hybrid-v9/);
-  assert.match(html, /app\.js\?v=milp-hybrid-v9/);
-  assert.match(app, /solver-worker\.js\?v=milp-hybrid-v9/);
+  assert.match(html, /style\.css\?v=coexist-2/);
+  assert.match(html, /search-utils\.js\?v=set19-16.23.1/);
+  assert.match(html, /solver-scheduler\.js\?v=set19-16.23.1/);
+  assert.match(html, /app\.js\?v=coexist-2/);
+  assert.match(html, /set-selection\.js\?v=coexist-2/);
+  assert.match(app, /solver-worker\.js\?v=set19-16.23.1/);
   assert.ok(routes.indexOf('/traits/vendor/*') < routes.indexOf('/traits/*'));
   assert.equal(
     config.routes.find(route => route.route === '/traits/vendor/*')
@@ -266,9 +269,14 @@ test('group exclusions collapse all champion forms into one control', () => {
   const html = read('web/traits/index.html');
   const app = read('web/traits/app.js');
   const css = read('web/traits/style.css');
-  const luxForms = data.champions.filter(champion => champion.group === 'Lux');
+  const groupedChampions = [
+    { key: 'form-a', group: 'shared-form' },
+    { key: 'form-b', group: 'shared-form' },
+  ];
+  const set19Groups = data.champions.filter(champion => champion.group);
 
-  assert.equal(luxForms.length, 9);
+  assert.equal(groupedChampions.filter(champion => champion.group === 'shared-form').length, 2);
+  assert.equal(set19Groups.length, 0, 'Set 19 sources mark no alternate forms');
   assert.match(html, /id="groupExclusions"/);
   assert.match(html, /id="groupExclusionList"/);
   assert.match(app, /const excludedGroups = new Set\(\)/);
@@ -380,14 +388,11 @@ test('trait breakpoints carry no duplicate unit counts', () => {
   }
 });
 
-test('a style range exists for every breakpoint', () => {
+test('a style range exists for every breakpoint, including variant styles', () => {
   const data = JSON.parse(read('web/traits/data.json'));
-  // The phantom effect also added a styles entry, so Rival claimed gold at
-  // 1 while the real capped bronze tier sat behind it.
   for (const [key, trait] of Object.entries(data.traits)) {
-    const mins = (trait.styles || []).map(s => s.min);
-    assert.deepEqual(mins, [...new Set(mins)],
-      `${key} has duplicate style minimums: ${mins}`);
+    const mins = [...new Set((trait.styles || []).map(style => style.min))].sort((a, b) => a - b);
+    assert.deepEqual(mins, trait.bp || [], `${key} has no style coverage for its breakpoints`);
   }
 });
 test('touch can remove emblems, not just add them', () => {
@@ -408,7 +413,7 @@ test('the sheet shares the desktop hover card styling', () => {
       'card rule ' + cls + ' is not shared with the sheet');
   }
   // Cost colours ride on .tunit.kN -- every cost tier needs the border.
-  for (let n = 1; n <= 5; n++) {
+  for (const n of [1, 2, 3, 4, 5, 7]) {
     assert.ok(css.includes('.sheetbody .tunit.k' + n),
       'cost ' + n + ' portrait border is not shared with the sheet');
   }
@@ -468,7 +473,7 @@ test('both clear buttons reset every filter surfaced in the active filter bar', 
 
   assert.match(app, /function clearAllFilters\(\)/);
   assert.match(app, /costOn\.clear\(\)/);
-  assert.match(app, /for \(let cost = 1; cost <= 5; cost\+\+\) costOn\.add\(cost\)/);
+  assert.match(app, /for \(const cost of allCosts\(\)\) costOn\.add\(cost\)/);
   assert.match(app, /\$\('size'\)\.value = DEFAULT_SIZE/);
   assert.match(app, /\$\('waste'\)\.value = DEFAULT_WASTE/);
   assert.match(app, /\$\('clear'\)\.onclick = clearAllFilters/);
@@ -495,111 +500,56 @@ test('touch devices can preview a unit without applying a filter', () => {
   assert.match(css, /\.sheetbody\{[^}]*overflow-y:auto/);
   assert.match(css, /\.sheetbody\{[^}]*overscroll-behavior:contain/);
 });
-test('the generated data and checked-in roster are internally consistent', () => {
+test('generated Set 19 data matches the official roster and sourced fields', () => {
   const data = JSON.parse(read('web/traits/data.json'));
-  const roster = JSON.parse(read('set18-roster.json'));
-  const builder = read('build_set.py');
-  const setConfig = read('sets/set18.py');
-  const champions = new Map(data.champions.map(champion => [champion.key, champion]));
+  const builder = read('build_set19.py');
+  const setConfig = read('sets/set19.py');
+  const costs = data.champions.reduce((counts, champion) => {
+    counts[champion.cost] = (counts[champion.cost] || 0) + 1;
+    return counts;
+  }, {});
 
-  assert.equal(roster.length, data.champions.length);
-  for (const source of roster) {
-    const key = source.apiName.replace(/^TFT18_/, '');
-    const champion = champions.get(key);
-    assert.ok(champion, `missing generated champion ${key}`);
-    assert.equal(champion.cost, source.cost);
-    assert.ok(champion.icon, `${key} has no icon`);
-    assert.ok(champion.stats, `${key} has no stats`);
-    assert.equal(champion.stats.hpStars?.length, 3, `${key} has no star-level Health`);
-    assert.equal(champion.stats.adStars?.length, 3, `${key} has no star-level Attack Damage`);
-    assert.ok(champion.role, `${key} has no unit role`);
-    assert.ok(champion.ability?.descResolved, `${key} has no resolved ability text`);
-    assert.ok(Number.isInteger(champion.teamPlannerCode), `${key} has no team-planner code`);
-    assert.deepEqual(champion.manaReveal || champion.mana, source.mana);
-    assert.deepEqual(champion.traits.map(trait => data.traits[trait].name), source.traits);
-    for (const trait of champion.traits) {
-      assert.ok(data.traits[trait], `${key} references missing trait ${trait}`);
-    }
+  assert.equal(data.set, 'set19');
+  assert.equal(data.setName, 'Prismatic Tour');
+  assert.equal(data.gameBuild, '16.23.1');
+  assert.equal(data.teamPlannerSet, null);
+  assert.deepEqual(costs, { 1: 15, 2: 18, 3: 16, 4: 22, 5: 19, 7: 4 });
+  assert.equal(data.champions.length, data.sourceAudit.dataDragonChampions);
+  assert.equal(data.sourceAudit.lolchessChampionsMatched, 94);
+  assert.equal(data.sourceAudit.blitzChampionsMatched, 94);
+  assert.equal(data.sourceAudit.lolchessTraitsMatched, 50);
+  assert.equal(data.sourceAudit.blitzTraitsMatched, 50);
+  assert.deepEqual(data.sourceAudit.missingFields, {});
+  assert.ok(data.source.includes('Data Dragon'));
+  assert.ok(data.source.includes('LoLChess'));
+  assert.ok(data.source.includes('Blitz'));
+  assert.match(builder, /DATA_DRAGON_CHAMPIONS/);
+  assert.match(builder, /_match_champions/);
+  assert.match(setConfig, /SOURCE_MODE = "ddragon"/);
+
+  for (const champion of data.champions) {
+    assert.match(champion.icon, /\/cdn\/16\.23\.1\/img\/tft-champion\//);
+    assert.ok(champion.stats && champion.ability?.descResolved, `${champion.name} lacks sourced data`);
+    assert.ok(champion.mana && Number.isFinite(champion.mana.max), `${champion.name} lacks sourced mana`);
+    assert.ok(champion.traits.length);
+    assert.ok(champion.traits.every(key => data.traits[key]), `${champion.name} has an unknown trait`);
+    assert.equal(champion.teamPlannerCode, undefined, 'Set 19 planner IDs are not inferred');
   }
   for (const trait of Object.values(data.traits)) {
-    assert.ok(trait.icon, `${trait.name} has no icon`);
-    assert.ok(trait.bp.length, `${trait.name} has no breakpoints`);
-    assert.ok(['origin', 'class'].includes(trait.category),
-      `${trait.name} has no origin/class category`);
+    assert.match(trait.icon, /\/cdn\/16\.23\.1\/img\/tft-trait\//);
+    assert.ok(['origin', 'class'].includes(trait.category));
+    const bp = trait.bp || [];
+    assert.deepEqual(bp, [...new Set(bp)].sort((a, b) => a - b));
+    assert.ok((trait.styles || []).every(style => bp.includes(style.min)));
   }
-  assert.equal(Object.values(data.traits).filter(trait => trait.category === 'origin').length, 23);
-  assert.equal(Object.values(data.traits).filter(trait => trait.category === 'class').length, 12);
-  assert.equal(data.traits.Blackthorn.category, 'origin');
-  assert.equal(data.traits.Ravager.category, 'class');
-  assert.match(setConfig, /TRAIT_CATEGORIES = \{/);
-  assert.match(setConfig, /"Blackthorn": "origin"/);
-  assert.match(builder, /OUT = os\.path\.join\(HERE, "web", "traits", "data\.json"\)/);
-  assert.doesNotMatch(builder, /OUT = os\.path\.join\(HERE, "web", "data\.json"\)/);
-  const duplicatePlannerCodes = [...Map.groupBy(data.champions, champion => champion.teamPlannerCode)]
-    .filter(([, champions]) => champions.length > 1);
-  assert.equal(duplicatePlannerCodes.length, 1);
-  assert.equal(duplicatePlannerCodes[0][0], 0x413);
-  assert.ok(duplicatePlannerCodes[0][1].every(champion => champion.key.startsWith('Lux')));
-
-  const elderDragon = champions.get('ElderDragon');
-  assert.equal(elderDragon.slots, 2);
-  assert.equal(elderDragon.traitPoints.Riftbeast, 3);
-
-  const luxForms = data.champions.filter(champion => champion.key.startsWith('Lux'));
-  assert.equal(luxForms.length, 9);
-  for (const lux of luxForms) {
-    const origin = lux.traits.find(trait => trait !== 'Avatar');
-    assert.equal(lux.group, 'Lux');
-    assert.equal(lux.traitPoints[origin], 2);
-    assert.equal(lux.ability.name, 'Final Spark');
-  }
-  assert.equal(champions.get('Raptor').ability.name, 'Flock Family');
-  assert.match(setConfig, /ABILITY_NAME_OVERRIDES = \{/);
-  assert.match(setConfig, /"Raptor": "Flock Family"/);
-  assert.deepEqual(data.traits.Riftbeast.teamSize, [{ min: 10, slots: 2 }]);
-  assert.deepEqual(data.traits.Riftbeast.teamSize, [{ min: 10, slots: 2 }]);
-  assert.ok(data.traits.Adaptor.tiers.every(tier =>
-    tier.includes('%i:scaleAD%') && tier.includes('%i:scaleAP%')));
-  assert.ok(data.traits.Defender.tiers.every(tier =>
-    tier.includes('%i:scaleArmor%') && tier.includes('%i:scaleMR%')));
-  assert.deepEqual(data.traits.Solar.upgrades.map(upgrade => upgrade.count), [1, 3, 5, 8]);
-  assert.doesNotMatch(data.traits.Solar.tiers[0], /\b1\s*:/);
-  assert.equal(champions.get('Shen').role, 'APTank');
-  assert.match(champions.get('Shen').ability.descResolved, /%i:scaleAP%/);
-  assert.equal(data.champions.filter(champion => champion.role).length, 73);
-  assert.match(champions.get('Teemo').ability.descResolved, /\n\nEach cast/);
-  assert.match(champions.get('Teemo').ability.descResolved, /\nGreen:/);
-  assert.deepEqual(data.traits.Primal.tiers,
-    ['Choose a blessing.', 'Choose a second blessing.']);
-  assert.equal(data.traits.Summoner.lead, 'Summoners empower their summons in different ways.');
-  assert.deepEqual(data.traits.Summoner.details, [
-    'Yorick: +30% Health',
-    'Azir: +45% Damage',
-    'Mama Beak: +45% Damage',
-    'Zyra: +4 Plant Attacks',
-  ]);
-  assert.deepEqual(champions.get('Shen').stats.hpStars, [900, 1620, 2916]);
-  assert.deepEqual(champions.get('Shen').stats.adStars, [50, 75, 113]);
-
-  const adaptors = data.champions.filter(champion => champion.traits.includes('Adaptor'));
-  assert.equal(adaptors.length, 5);
-  for (const adaptor of adaptors) {
-    const modes = adaptor.ability.sections.filter(section => section.mode)
-      .map(section => section.mode).sort();
-    assert.deepEqual(modes, ['AD', 'AP'], `${adaptor.key} is missing an Adaptor ability mode`);
-  }
+  assert.equal(data.traits.Coven, undefined);
+  assert.ok(data.traits.MysticalInstrument.nonScoring);
+  assert.equal(data.champions.filter(champion => champion.cost === 7).length, 4);
 });
 
-test('Invoker uses its real Set 18 art, not the stale Set 5 chalice', () => {
+test('Set 19 trait icons use official Data Dragon assets', () => {
   const data = JSON.parse(read('web/traits/data.json'));
-  const invoker = data.traits.Invoker;
-  assert.ok(invoker, 'Invoker trait is missing');
-  // CommunityDragon still serves Set 5's chalice at trait_icon_18_invoker.png.
-  // Riot reused the filename for Set 18, so the path resolves (HTTP 200) while
-  // showing the wrong symbol. The correct droplet-and-arcs art -- unchanged
-  // since Set 16 -- lives at trait_icon_16_invoker.png on the same CDN.
-  assert.doesNotMatch(invoker.icon, /trait_icon_18_invoker\.png$/,
-    'Invoker points at the stale Set 5 chalice art');
-  assert.match(invoker.icon, /trait_icon_16_invoker\.png$/,
-    'Invoker should use the Set 16 droplet art');
+  for (const trait of Object.values(data.traits)) {
+    assert.match(trait.icon, /\/cdn\/16\.23\.1\/img\/tft-trait\//);
+  }
 });

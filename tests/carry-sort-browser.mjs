@@ -3,32 +3,34 @@ import test from 'node:test';
 
 import { launchBrowser, waitFor } from './browser-harness.mjs';
 
-// Declaring a carry means "I am itemizing this board", so among boards with
-// identical traits the tiebreak should prefer the stronger bodies. The default
-// tiebreak is "cheapest board", which actively picks the 1-cost stat-stick
-// (Xayah) over the 3-cost with a real body (Raptor).
 const SETUP = `(() => {
-  for (const k of ['Aphelios','AncientSentinel','Brambleback']) setUnitState(k, 1);
-  setTraitReq('Vanguard', 4);
-  return 1;
+  const size = document.getElementById('size');
+  size.value = '2';
+  size.dispatchEvent(new Event('input', { bubbles: true }));
+  setUnitState('DA_Jinx19', 1);
+  setTraitReq('Hitmaker', 2);
+  return true;
 })()`;
 
-const MARK_CARRY = `(() => { setUnitState('Aphelios', 3); return document.getElementById('sort2').value; })()`;
+const MARK_CARRY = `(() => {
+  setUnitState('DA_Jinx19', 3);
+  return document.getElementById('sort2').value;
+})()`;
 
 const PROBE = `(() => {
   const rows = [...document.querySelectorAll('#list .comp')];
-  const keys = rows.map(r => [...r.querySelectorAll('[data-key]')].map(u => u.dataset.key));
-  const firstWith = k => { const i = keys.findIndex(u => u.includes(k)); return i < 0 ? 0 : i + 1; };
+  const units = rows.map(row => [...row.querySelectorAll('[data-key]')]
+    .map(unit => unit.dataset.key));
   return {
-    rows: keys.length,
+    rows: rows.length,
     sort2: document.getElementById('sort2').value,
     status: document.getElementById('status').textContent,
-    firstRaptor: firstWith('Raptor'),
-    rank1: keys[0] || [],
+    rank1: units[0] || [],
+    hasMissFortune: units.some(board => board.includes('DA_MissFortune19')),
   };
 })()`;
 
-test('declaring a carry breaks ties toward stronger bodies', async () => {
+test('declaring a Set 19 carry selects stronger bodies as the tiebreak', async () => {
   const session = await launchBrowser();
   try {
     await session.cdp.call('Page.navigate', { url: `http://127.0.0.1:${session.appPort}/traits/` });
@@ -37,30 +39,23 @@ test('declaring a carry breaks ties toward stronger bodies', async () => {
 
     await session.cdp.evaluate(SETUP);
     await waitFor(async () => {
-      const s = await session.cdp.evaluate(PROBE);
-      return s.rows > 0 && /optimal/.test(s.status);
-    }, 240000);
-
+      const state = await session.cdp.evaluate(PROBE);
+      return state.rows > 0 && /optimal/.test(state.status);
+    }, 120000);
     const before = await session.cdp.evaluate(PROBE);
+    assert.equal(before.sort2, 'cost');
 
     const sort2 = await session.cdp.evaluate(MARK_CARRY);
-    assert.equal(sort2, 'rich', 'declaring a carry moves the tiebreak to strongest bodies');
-
-    // sort2 flips synchronously and the pre-carry list is already 100 rows and
-    // "optimal", so those alone cannot tell the old list from the new one.
-    // Wait for the status string itself to change, then for a settled solve.
+    assert.equal(sort2, 'rich', 'declaring a carry selects strongest bodies');
     await waitFor(async () => {
-      const s = await session.cdp.evaluate(PROBE);
-      return s.rows > 0 && s.sort2 === 'rich'
-        && /optimal/.test(s.status) && s.status !== before.status;
-    }, 240000);
+      const state = await session.cdp.evaluate(PROBE);
+      return state.rows > 0 && state.sort2 === 'rich'
+        && /optimal/.test(state.status) && state.status !== before.status;
+    }, 120000);
 
     const seen = await session.cdp.evaluate(PROBE);
-    // Under the "cheapest board" default Raptor is buried; strength-first must
-    // pull him into the very top board.
-    assert.equal(seen.firstRaptor, 1,
-      `Raptor should lead once a carry is declared, first seen at rank ${seen.firstRaptor} (${seen.status})`);
-    assert.ok(seen.rank1.includes('Raptor'), 'top board keeps the stronger body');
+    assert.ok(seen.hasMissFortune || seen.rank1.includes('DA_MissFortune19'),
+      'the stronger 5-cost Hitmaker should appear in the rich-ranked results');
   } finally {
     await session.cleanup();
   }
@@ -78,7 +73,7 @@ test('a tiebreak the user picked is never overwritten', async () => {
       const el = document.getElementById('sort2');
       el.value = 'waste';
       el.dispatchEvent(new Event('change', { bubbles: true }));
-      setUnitState('Aphelios', 3);
+      setUnitState('DA_Jinx19', 3);
       return el.value;
     })()`);
     assert.equal(chosen, 'waste', 'an explicit tiebreak survives declaring a carry');

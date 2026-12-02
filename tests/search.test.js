@@ -469,59 +469,35 @@ test('searches can stop on a wall-clock budget', () => {
   assert.ok(result.nodes < 40000001);
 });
 
-test('Set 18 Avatar and Apex Predator rules reach the worker', () => {
+test('Set 19 7-cost champions remain available to the worker search', () => {
   const send = loadWorker();
   const db = JSON.parse(fs.readFileSync(path.join(ROOT, 'web', 'traits', 'data.json'), 'utf8'));
-  const champion = key => db.champions.findIndex(entry => entry.key === key);
-  const traitKeys = Object.keys(db.traits);
-  const base = {
-    maxWaste: 10,
-    poolIdx: [],
-    emblems: [],
-    reqTraits: [],
-    muted: [],
-    sortMode: 'live',
-    sortMode2: 'cost',
-    limit: 100,
-    returnN: 100,
-    shards: 1,
-    shard: 0,
-  };
-
+  const legendary = db.champions.findIndex(entry => entry.cost === 7);
+  const filler = db.champions.findIndex(entry => entry.cost === 1);
+  assert.ok(legendary >= 0 && filler >= 0);
   send({ type: 'init', db });
-  const avatar = send({
+  const result = send({
     type: 'search',
     id: 1,
     opts: {
-      ...base,
       size: 2,
-      reqIdx: [champion('Karma'), champion('LuxBlossom')],
-      reqTraits: [{ t: traitKeys.indexOf('Blossom'), n: 3 }],
+      maxWaste: 10,
+      reqIdx: [legendary],
+      poolIdx: [legendary, filler],
+      emblems: [],
+      reqTraits: [],
+      muted: [],
+      sortMode: 'cost',
+      sortMode2: 'live',
+      limit: 10,
+      returnN: 10,
+      shards: 1,
+      shard: 0,
     },
   });
-  const apexPredator = send({
-    type: 'search',
-    id: 2,
-    opts: { ...base, size: 2, maxWaste: 0, reqIdx: [champion('ElderDragon')] },
-  });
-  const conflictingAvatars = send({
-    type: 'search',
-    id: 3,
-    opts: {
-      ...base,
-      size: 2,
-      reqIdx: [champion('LuxBlossom'), champion('LuxCoven')],
-    },
-  });
-
-  assert.equal(avatar.rows.length, 1);
-  assert.ok(avatar.rows[0].active.some(([trait, count]) =>
-    traitKeys[trait] === 'Blossom' && count === 3));
-  assert.equal(apexPredator.rows.length, 1);
-  assert.equal(apexPredator.rows[0].slots, 2);
-  assert.ok(apexPredator.rows[0].active.some(([trait, count]) =>
-    traitKeys[trait] === 'Riftbeast' && count === 3));
-  assert.match(conflictingAvatars.error, /mutually exclusive/i);
+  assert.ok(result.rows.length >= 1);
+  assert.ok(result.rows.every(row => row.units.includes(legendary)));
+  assert.ok(result.rows.some(row => row.gold === 24));
 });
 
 test('search cache keys normalize unordered options', () => {

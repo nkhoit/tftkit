@@ -14,7 +14,7 @@ function options(db, shard) {
     maxWaste: 10,
     reqIdx: [],
     poolIdx: db.champions.map((champion, index) =>
-      champion.cost >= 1 && champion.cost <= 5 ? index : -1)
+      champion.cost >= 1 && champion.cost <= 7 ? index : -1)
       .filter(index => index >= 0),
     emblems: [],
     reqTraits: [],

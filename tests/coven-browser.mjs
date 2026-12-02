@@ -28,6 +28,8 @@ test('the coven page prices a cashout in health', async (t) => {
   await session.cdp.call('Page.navigate',
     { url: `http://127.0.0.1:${session.appPort}/coven/` });
   await waitFor(async () => (await session.cdp.evaluate(PROBE)).rows > 0, 30000);
+  assert.match(await session.cdp.evaluate(
+    `document.querySelector('.setname').textContent`), /Set 18 tool.*Enchanted Wilds/);
 
   // Mid-game mode: 3-5, Coven 5, 186 essence, 68 health. This is the spot the
   // whole tool exists for -- L5 is safe, L6 lands in single digits.

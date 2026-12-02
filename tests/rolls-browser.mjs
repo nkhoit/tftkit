@@ -21,6 +21,10 @@ test('roll odds page responds to controls', { timeout: 120000 }, async () => {
     // Pinned to s=1 so this stays a test of the gold/level controls rather
     // than of whatever the default star target happens to be.
     await loadRolls(session, '?lv=8&c=4&g=50&s=1');
+    assert.match(await session.cdp.evaluate(
+      `document.querySelector('.setname').textContent`), /Set 18 tool.*Enchanted Wilds/);
+    assert.match(await session.cdp.evaluate(
+      `document.getElementById('setOddsNote').textContent`), /Set 19 odds are not yet confirmed/);
 
     // Baseline: level 8, 4-cost, 50 gold, one copy.
     assert.equal(await session.cdp.evaluate(

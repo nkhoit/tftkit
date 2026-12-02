@@ -1,13 +1,24 @@
 const crypto = require('node:crypto');
 
 const BoardScore = require('../../generated/board-score.js');
-const data = require('../../generated/data.json');
+const dataBySet = {
+  '18': require('../../generated/sets/18/data.json'),
+  '19': require('../../generated/sets/19/data.json'),
+};
 const SearchUtils = require('../../generated/search-utils.js');
 const { PREVIEW_RENDER_SCHEMA } = require('./preview-version.js');
-
-const tables = BoardScore.tables(data);
+const tablesBySet = Object.fromEntries(Object.entries(dataBySet)
+  .map(([setId, setData]) => [setId, BoardScore.tables(setData)]));
+const data = dataBySet['19'];
+const tables = tablesBySet['19'];
 const PREVIEW_ROUTE_VERSION = `${PREVIEW_RENDER_SCHEMA}-${
-  crypto.createHash('sha256').update(data.builtAt).digest('base64url').slice(0, 10)}`;
+  crypto.createHash('sha256')
+    .update(Object.entries(dataBySet).map(([id, setData]) => `${id}:${setData.builtAt}`).join('|'))
+    .digest('base64url').slice(0, 10)}`;
+
+function selectedSet(state) {
+  return state?.set === '19' || state?.set === 19 ? '19' : '18';
+}
 
 function strings(value, limit) {
   return Array.isArray(value)
@@ -15,7 +26,7 @@ function strings(value, limit) {
     : [];
 }
 
-function expandedEmblems(state) {
+function expandedEmblems(state, data) {
   const emblems = [];
   for (const entry of Array.isArray(state.e) ? state.e.slice(0, 35) : []) {
     if (!Array.isArray(entry) || entry.length !== 2) continue;
@@ -30,12 +41,13 @@ function expandedEmblems(state) {
   return emblems;
 }
 
-function teamProfile(champions) {
+function teamProfile(champions, data) {
   const profile = { tanks: 0, AD: 0, AP: 0, Hybrid: 0 };
   for (const champion of champions) {
     const role = champion.role || '';
     if (role.endsWith('Tank')) profile.tanks++;
-    else if (champion.traits.includes('Adaptor') || role.startsWith('Hybrid')) profile.Hybrid++;
+    else if ((data.set === 'set18' && champion.traits.includes('Adaptor'))
+      || role.startsWith('Hybrid')) profile.Hybrid++;
     else if (role.startsWith('AD')) profile.AD++;
     else if (role.startsWith('AP')) profile.AP++;
   }
@@ -43,8 +55,11 @@ function teamProfile(champions) {
 }
 
 function previewState(state) {
+  const set = selectedSet(state);
+  const data = dataBySet[set];
+  const tables = tablesBySet[set];
   const size = Number.isInteger(state.l) && state.l >= 2 && state.l <= 10 ? state.l : 8;
-  const emblems = expandedEmblems(state);
+  const emblems = expandedEmblems(state, data);
   const muted = strings(state.m, 35)
     .filter(key => data.traits[key] && Number.isFinite(SearchUtils.scoreFloor(data.traits[key])))
     .map(key => tables.traitIndex.get(key));
@@ -66,7 +81,7 @@ function previewState(state) {
     selected.push({
       keys: roster.slice(),
       champions,
-      profile: teamProfile(champions),
+      profile: teamProfile(champions, data),
       row: validated.row,
       traits: validated.row.active.slice(0, 10).map(([trait, count]) => ({
         count,
@@ -81,6 +96,7 @@ function previewState(state) {
     featured: selected[0] || null,
     otherCount: Math.max(0, selected.length - 1),
     selected,
+    set,
     size,
   };
 }

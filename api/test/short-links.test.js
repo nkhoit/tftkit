@@ -14,7 +14,9 @@ const {
 const { PREVIEW_ROUTE_VERSION } = require('../src/lib/preview-state.js');
 
 const token = state => 'r' + Buffer.from(JSON.stringify(state)).toString('base64url');
-const selectedToken = token({ v: 2, l: 2, sel: [['Shen', 'Teemo']] });
+const selectedToken = token({
+  v: 2, set: '19', l: 2, sel: [['DA_19_Ahri', 'DA_Braum19']],
+});
 
 function memoryStore(initial = []) {
   const rows = new Map(initial.map(row => [row.id, row]));
@@ -168,7 +170,19 @@ test('short share endpoint serves metadata and restores the long token', async (
     `https:\\/\\/preview\\.example\\.test\\/api\\/i\\/${PREVIEW_ROUTE_VERSION}\\/${id}`));
   assert.doesNotMatch(result.body, new RegExp(`api\\/og\\/${selectedToken}`));
   assert.match(result.body, new RegExp(`location\\.replace\\("\\/traits\\/\\?s=${selectedToken}"\\)`));
-  assert.match(result.body, /Shen, Teemo/);
+  assert.match(result.body, /Ahri, Braum/);
+});
+
+test('legacy Set 18 short shares restore their roster', async () => {
+  const set18Token = token({ v: 2, l: 2, sel: [['Akali', 'Camille']] });
+  const store = memoryStore();
+  const { id } = await saveToken(set18Token, store);
+  const result = await shortShareHandler(request({
+    id,
+    url: `https://preview.example.test/api/s/${id}`,
+  }), context, store);
+  assert.equal(result.status, 200);
+  assert.match(result.body, /Akali, Camille/);
 });
 
 test('short-link endpoints reject invalid and missing records', async () => {

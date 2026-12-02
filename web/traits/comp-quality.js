@@ -57,8 +57,9 @@
   // into anything.
   const FLEX_TRAIT = 'Adaptor';
 
-  function damageType(role, champion) {
-    if (champion && champion.traits && champion.traits.includes(FLEX_TRAIT)) return 'flex';
+  function damageType(role, champion, db) {
+    if (db?.set === 'set18' && champion && champion.traits
+        && champion.traits.includes(FLEX_TRAIT)) return 'flex';
     if (!role) return null;
     if (/^AD/i.test(role)) return 'AD';
     if (/^AP/i.test(role)) return 'AP';
@@ -66,13 +67,13 @@
   }
 
   // Describe one champion in comp terms.
-  function profile(champion) {
+  function profile(champion, db) {
     const role = champion.role || null;
     return {
       key: champion.key,
       cost: champion.cost,
       role,
-      damage: damageType(role, champion),
+      damage: damageType(role, champion, db),
       itemized: !!role && !PURE_TANK.test(role),
       frontline: role ? FRONTLINE.test(role) : (champion.stats || {}).hexRange <= 2,
     };
@@ -167,7 +168,7 @@
   // from BoardScore.scoreRoster -- comp quality reads it but never replaces
   // it: trait count is the constraint, playability is the ranking.
   function evaluate(db, roster, score, T, declaredCarries) {
-    const profiles = roster.map(index => profile(db.champions[index]));
+    const profiles = roster.map(index => profile(db.champions[index], db));
     const freeShred = shredSunderSources(db, roster);
     const coherence = itemCoherence(profiles, freeShred, declaredCarries);
     const frontline = profiles.filter(p => p.frontline).length;

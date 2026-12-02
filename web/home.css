@@ -35,6 +35,9 @@ main{max-width:900px;margin:0 auto;padding:0 16px}
 h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;
   color:var(--dim);margin:0 0 12px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.card.featured{grid-column:1 / -1;border-color:rgba(74,222,128,.42);padding:20px}
+.card.featured .name{font-size:18px}
+.card.secondary{padding:14px}
 
 .card{display:block;background:var(--panel);border:1px solid var(--edge);
   border-radius:10px;padding:16px;color:var(--txt);text-decoration:none;
