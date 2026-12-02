@@ -19,10 +19,8 @@
   // tanks take defensive items, so neither drives the Shred/Sunder choice.
   const FRONTLINE = /Tank|Fighter/i;
 
-  // Items go to the strongest bodies you can field. A 3-cost carry on a board
-  // built around 4-costs is a trait/body slot, not an item holder -- you would
-  // rather hold those items on the bigger unit. So only units within one cost
-  // tier of the board's top cost actually compete for items.
+  // Items go to strong non-tank damage dealers that can realistically compete
+  // for slots, not a cheap trait/body unit on a board built around higher costs.
   const ITEM_TIER_DEPTH = 1;
 
   // Anything that is not a pure tank can hold items and deal damage. The role
@@ -79,64 +77,26 @@
     };
   }
 
-  // Item coherence: among units you would actually itemize, do the damage
-  // types agree? One type means one shred/sunder package. A free shred/sunder
-  // source on the board lifts the constraint entirely.
-  // Coherence is an ECONOMY heuristic, not a law. Splitting AD/AP costs you a
-  // second Shred/Sunder package -- painful when your carries are 3- and 4-costs
-  // that need the help, and close to irrelevant when they are 5-costs whose raw
-  // stats carry the fight regardless. A board stacking legendary bodies is
-  // allowed to pay that price, so the penalty scales down as carry cost rises.
-  function splitPenalty(carries) {
-    if (!carries.length) return 0;
-    const avg = carries.reduce((sum, p) => sum + p.cost, 0) / carries.length;
-    if (avg >= 4.5) return 0.25;
-    if (avg >= 4) return 0.6;
-    return 1;
-  }
-
-  // Which units hold items? If the caller declares carries we use exactly
-  // those -- intent is not derivable from the data. Zyra and Alune are both
-  // top-tier AP casters; one is a carry and one is a trait body, and only the
-  // player knows which. Without a declaration we fall back to a cost-tier
-  // guess, which is a hint, not a verdict.
-  //
-  // Declaring a TANK means "reserve items for this unit", not "this unit deals
-  // damage". A tank's role label still starts with AD/AP (Malphite is APTank),
-  // so feeding it into the damage-package math invents a split: Aphelios +
-  // Malphite is one of the most standard boards in the game, and reading
-  // Malphite as an AP carry flagged it as needing both Shred and Sunder. Tanks
-  // are tracked separately -- they consume item budget, never a damage type.
-  function itemCoherence(profiles, freeShred, declared) {
-    let carries, tanks = [], inferred = false;
-    if (declared && declared.length) {
-      const want = new Set(declared);
-      const picked = profiles.filter(p => want.has(p.key));
-      carries = picked.filter(p => p.itemized);
-      tanks = picked.filter(p => !p.itemized);
-    } else {
-      const topCost = profiles.reduce((max, p) => Math.max(max, p.cost), 0);
-      carries = profiles.filter(p =>
-        p.itemized && p.damage && p.cost >= topCost - ITEM_TIER_DEPTH);
-      inferred = true;
-    }
-    // Flex (Adaptor) carries absorb into whichever package you already build,
-    // so only LOCKED types can conflict.
-    const locked = new Set(carries.map(p => p.damage).filter(d => d && d !== 'flex'));
-    const types = new Set(carries.map(p => p.damage).filter(Boolean));
+  // Which units are likely to hold items? Intent is no longer user-declared,
+  // so infer candidates from damage role and cost tier; this remains a hint,
+  // not a verdict.
+  function itemCoherence(profiles, freeShred) {
+    const topCost = profiles.reduce((max, profile) => Math.max(max, profile.cost), 0);
+    const carries = profiles.filter(profile =>
+      profile.itemized && profile.damage && profile.cost >= topCost - ITEM_TIER_DEPTH);
+    // Flex (Adaptor) candidates absorb into whichever package is built, so
+    // only locked damage types can conflict.
+    const locked = new Set(carries.map(profile => profile.damage)
+      .filter(damage => damage && damage !== 'flex'));
+    const types = new Set(carries.map(profile => profile.damage).filter(Boolean));
     return {
       carries,
-      tanks,
-      inferred,
+      inferred: true,
       types: [...types],
       lockedTypes: [...locked],
-      flexCarries: carries.filter(p => p.damage === 'flex').map(p => p.key),
+      flexCarries: carries.filter(profile => profile.damage === 'flex').map(profile => profile.key),
       coherent: locked.size <= 1 || freeShred.length > 0,
       exempt: locked.size > 1 && freeShred.length > 0,
-      // A board whose only declaration is a tank is not carryless in the
-      // "you forgot to itemize anyone" sense -- it just has no damage plan yet.
-      carryless: carries.length === 0 && tanks.length === 0,
-      tankOnly: carries.length === 0 && tanks.length > 0,
     };
   }
 
@@ -167,10 +127,10 @@
   // Score a roster of champion indices. `score` is the board's trait score
   // from BoardScore.scoreRoster -- comp quality reads it but never replaces
   // it: trait count is the constraint, playability is the ranking.
-  function evaluate(db, roster, score, T, declaredCarries) {
+  function evaluate(db, roster, score, T) {
     const profiles = roster.map(index => profile(db.champions[index], db));
     const freeShred = shredSunderSources(db, roster);
-    const coherence = itemCoherence(profiles, freeShred, declaredCarries);
+    const coherence = itemCoherence(profiles, freeShred);
     const frontline = profiles.filter(p => p.frontline).length;
     const backline = profiles.length - frontline;
     const avgCost = profiles.reduce((sum, p) => sum + p.cost, 0) / (profiles.length || 1);
@@ -180,8 +140,7 @@
       : null;
 
     const notes = [];
-    if (coherence.carryless) notes.push('no itemized carry');
-    else if (!coherence.coherent) {
+    if (!coherence.coherent) {
       notes.push('carries split ' + coherence.lockedTypes.join('/') + ' -- needs both Shred and Sunder');
     } else if (coherence.exempt) {
       notes.push('split ' + coherence.lockedTypes.join('/') + ' carries, freed by ' + freeShred.join('/'));
@@ -194,16 +153,13 @@
 
     // The headline a player acts on: which package do I build?
     let itemPlan;
-    if (coherence.carryless) itemPlan = 'no carry declared';
-    else if (coherence.tankOnly) itemPlan = 'defensive items only';
-    else if (coherence.lockedTypes.length === 1) itemPlan = coherence.lockedTypes[0] + ' package';
-    else if (coherence.lockedTypes.length === 0) itemPlan = 'flexible (Adaptor carries)';
-    else if (freeShred.length) itemPlan = 'split, covered by ' + freeShred.join('/');
+    if (coherence.lockedTypes.length === 1) itemPlan = coherence.lockedTypes[0] + ' package';
+    else if (coherence.lockedTypes.length === 0 && coherence.carries.length) {
+      itemPlan = 'flexible (Adaptor items)';
+    } else if (coherence.lockedTypes.length === 0) {
+      itemPlan = 'no damage package inferred';
+    } else if (freeShred.length) itemPlan = 'split, covered by ' + freeShred.join('/');
     else itemPlan = 'split -- two packages';
-    // A declared tank reserves items without changing the damage package.
-    if (coherence.tanks.length && !coherence.tankOnly) {
-      itemPlan += ' + ' + coherence.tanks.map(p => p.key).join('/') + ' defensive';
-    }
 
     return {
       profiles,
@@ -212,10 +168,9 @@
       backline,
       avgCost,
       carries: coherence.carries.map(p => p.key),
-      tanks: coherence.tanks.map(p => p.key),
       carriesInferred: coherence.inferred,
       damageTypes: coherence.types,
-      itemCoherent: coherence.coherent && !coherence.carryless,
+      itemCoherent: coherence.coherent,
       freeShred,
       relevance,
       waste: score ? score.waste : null,

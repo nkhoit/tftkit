@@ -1,5 +1,5 @@
 // app.js — TFT Trait Explorer
-let DB = null, W = [], dataReady = false, workersReady = false, workerMode = null;
+let DB = null, W = [], dataReady = false, workersReady = false;
 let ACTIVE_SET = null;
 let BASE_DB = null;
 let activeCollabGroup = null;
@@ -51,9 +51,6 @@ const MAX_SIZE = 12;
 const DEFAULT_WASTE = 10;
 const DEFAULT_SIZE = 8;
 const DEFAULT_SORT = ['live', 'cost'];
-// Set once the user picks a tiebreak themselves (or restores a shared link),
-// after which declaring a carry must never move it for them.
-let sortTouchedByUser = false;
 const DEFAULT_EFFORT = 'deep';
 const EFFORT_ORDER = ['quick', 'balanced', 'deep'];
 const EFFORTS = {
@@ -65,7 +62,6 @@ const VALID_SORTS = new Set(['live', 'tier', 'waste', 'cost', 'rich']);
 const POOL_VIEWS = new Set(['cost', 'origin', 'class']);
 const MAX_SHARED_EMBLEMS = 20;
 const FILTERS_STORAGE_KEY = 'tftkit:filters-collapsed';
-const LOCAL_SEARCH_STORAGE_KEY = 'tftkit:local-search-experiment';
 const MAIN_SOLVER_READY_TIMEOUT_MS = 20000;
 const SOLVER_WATCHDOG_GRACE_MS = 3000;
 const UPGRADE_SOLVER_ROWS = 3;
@@ -198,29 +194,7 @@ let sheetEl = null;
 let sheetKey = null;
 let sheetKind = null;
 
-try {
-  $('newExperience').checked = localStorage.getItem(LOCAL_SEARCH_STORAGE_KEY) === '1';
-} catch {
-  $('newExperience').checked = false;
-}
-
-function localSearchEnabled() {
-  return $('newExperience').checked;
-}
-
-$('newExperience').addEventListener('change', () => {
-  try {
-    localStorage.setItem(LOCAL_SEARCH_STORAGE_KEY, localSearchEnabled() ? '1' : '0');
-  } catch {
-    // The choice still applies for this tab when storage is unavailable.
-  }
-  if (localSearchEnabled()) {
-    closeUpgrade();
-    stopMainSolver();
-  }
-  syncAllUpgradeTriggers();
-  run(true);
-});
+try { localStorage.removeItem('tftkit:local-search-experiment'); } catch {}
 
 function setFiltersCollapsed(collapsed, persist = false) {
   const wrap = document.querySelector('.wrap');
@@ -489,9 +463,6 @@ function resetSearchState() {
   $('wasteV').textContent = DEFAULT_WASTE;
   $('sort').value = DEFAULT_SORT[0];
   $('sort2').value = DEFAULT_SORT[1];
-  // Clear means "back to defaults", including the right to auto-pick a
-  // tiebreak again next time a carry is declared.
-  sortTouchedByUser = false;
   $('effort').value = DEFAULT_EFFORT;
   $('search').value = '';
   poolView = 'cost';
@@ -507,15 +478,13 @@ function sharedSearchState() {
   if (level !== DEFAULT_LEVEL) shared.l = level;
   if (waste !== DEFAULT_WASTE) shared.w = waste;
 
-  const required = [], excluded = [], carries = [];
+  const required = [], excluded = [];
   for (const champion of DB.champions) {
     const value = state.get(champion.key);
-    if (value === 1 || value === 3) required.push(champion.key);
+    if (value === 1) required.push(champion.key);
     else if (value === 2) excluded.push(champion.key);
-    if (value === 3) carries.push(champion.key);
   }
   if (required.length) shared.r = required;
-  if (carries.length) shared.cy = carries;
   if (excluded.length) shared.x = excluded;
   if (excludedGroups.size) shared.xg = [...excludedGroups].sort();
 
@@ -582,10 +551,9 @@ function applySharedSearchState(shared) {
   for (const key of strings(shared.r, DB.champions.length)) {
     if (championKeys.has(key)) state.set(key, 1);
   }
-  // Carries are a subset of required units, restored after them so the carry
-  // flag wins. Older links have no `cy` and simply restore as plain requires.
+  // Legacy carry fields restore as required units; carries no longer exist.
   for (const key of strings(shared.cy, DB.champions.length)) {
-    if (championKeys.has(key)) state.set(key, 3);
+    if (championKeys.has(key)) state.set(key, 1);
   }
   for (const key of strings(shared.x, DB.champions.length)) {
     if (championKeys.has(key) && state.get(key) === 0) state.set(key, 2);
@@ -637,9 +605,6 @@ function applySharedSearchState(shared) {
       && shared.s.every(sort => VALID_SORTS.has(sort))) {
     $('sort').value = shared.s[0];
     $('sort2').value = shared.s[1];
-    // A shared link carries a deliberate sort. Treat it as the sender's choice
-    // so restoring their carries does not overwrite the order they shared.
-    sortTouchedByUser = true;
   }
   if (typeof shared.o === 'string' && EFFORTS[shared.o]) $('effort').value = shared.o;
   if (typeof shared.q === 'string') $('search').value = shared.q.slice(0, 100);
@@ -975,7 +940,7 @@ function defaultSavedSearchName() {
   }
   const champion = DB.champions.find(unit => {
     const v = state.get(unit.key);
-    return v === 1 || v === 3;
+    return v === 1;
   });
   if (champion) return `${champion.name} team`;
   if (excludedGroups.size) return `No ${[...excludedGroups][0]} forms`;
@@ -1132,7 +1097,6 @@ function stopWorkers(cancellation = false) {
   W.forEach(worker => worker.terminate());
   W = [];
   workersReady = false;
-  workerMode = null;
   queuedDispatch = null;
   pending = false;
   inbox = [];
@@ -1265,8 +1229,8 @@ function ensureSolver() {
     MAIN_SOLVER_READY_TIMEOUT_MS);
 }
 
-function ensureWorkers(count, mode, callback) {
-  if (W.length && (W.length !== count || workerMode !== mode)) stopWorkers(false);
+function ensureWorkers(count, callback) {
+  if (W.length && W.length !== count) stopWorkers(false);
   queuedDispatch = callback;
   if (workersReady && W.length === count) {
     queuedDispatch = null;
@@ -1275,14 +1239,10 @@ function ensureWorkers(count, mode, callback) {
   }
   if (W.length) return;
 
-  workerMode = mode;
   const epoch = ++workerEpoch;
   let started = 0;
   for (let i = 0; i < count; i++) {
-    const script = mode === 'local'
-      ? 'local-worker.js?v=set19-16.23.1'
-      : 'worker.js?v=set19-16.23.1';
-    const worker = new Worker(script);
+    const worker = new Worker('worker.js?v=set19-16.23.1');
     worker.onmessage = event => {
       if (epoch !== workerEpoch) return;
       if (event.data.type === 'ready') {
@@ -1441,8 +1401,6 @@ function renderProgressNow() {
   const merged = mergeSearchResults(parts, search.opts.sortMode, search.opts.sortMode2);
   if (!merged.rows.length) return;
   merged.effort = search.opts.effort;
-  merged.sampled = search.opts.engine === 'local';
-  merged.experimental = search.opts.engine === 'local';
   merged.proved = solverProved;
   merged.partial = true;
   render(merged, search.context);
@@ -1481,8 +1439,7 @@ function finishSearch() {
   const search = activeSearch;
   if (!search) return;
   // Wait for the solver unless it is unavailable or already reported.
-  const solverPending = search.opts.engine !== 'local'
-    && !solverBroken && solverWorker && solverInbox === null;
+  const solverPending = !solverBroken && solverWorker && solverInbox === null;
   if (solverPending) return;
 
   pending = false;
@@ -1512,8 +1469,6 @@ function finishSearch() {
     solverRows.length ? [...parts, solverPart] : parts,
     search.opts.sortMode, search.opts.sortMode2);
   merged.effort = search.opts.effort;
-  merged.sampled = search.opts.engine === 'local';
-  merged.experimental = search.opts.engine === 'local';
   // `proved` means the solver ran to optimality on this exact query, so the top
   // row is the best board that exists — not merely the best one we stumbled on.
   merged.proved = !!(solver && solver.proved);
@@ -1692,29 +1647,12 @@ function setUnitState(key, value) {
   state.set(key, value);
   for (const tile of document.querySelectorAll('.u[data-key], .uc[data-key]')) {
     if (tile.dataset.key !== key) continue;
-    // 3 = carry: still a required unit for the solver, but flagged as an
-    // item holder so the comp panel knows what package you are building.
-    tile.classList.toggle('req', value === 1 || value === 3);
-    tile.classList.toggle('carry', value === 3);
+    tile.classList.toggle('req', value === 1);
     tile.classList.toggle('exc', value === 2);
   }
   applyFilter();
   updPickN();
-  autoTiebreakForCarries();
   run();
-}
-
-// The default tiebreak is "cheapest board", which is right when you are
-// browsing trait shells but wrong the moment you declare a carry: among boards
-// with identical traits it picks the 1-cost stat-stick over the 3-cost with a
-// real body (Xayah over Raptor, Rakan over Taric). Declaring a carry says "I am
-// itemizing this board", so strength becomes the sensible tiebreak.
-// Only ever moves the default -- a tiebreak you chose yourself is left alone.
-function autoTiebreakForCarries() {
-  if (sortTouchedByUser) return;
-  const hasCarry = [...state.values()].some(v => v === 3);
-  const want = hasCarry ? 'rich' : DEFAULT_SORT[1];
-  if ($('sort2').value !== want) $('sort2').value = want;
 }
 
 function addUnit(el, c, group) {
@@ -1733,17 +1671,14 @@ function addUnit(el, c, group) {
     d.innerHTML = `<img loading="lazy" src="${c.icon}" alt="">
       ${portraitRoleBadge(c)}${cornerBadges(unlockBadge + collabBadge)}<span class="cst c${c.cost}">${c.cost}</span><span class="nm">${c.name}</span>`;
     const value = isGroupExcluded(c) ? 2 : (state.get(c.key) || 0);
-    d.classList.toggle('req', value === 1 || value === 3);
-    d.classList.toggle('carry', value === 3);
+    d.classList.toggle('req', value === 1);
     d.classList.toggle('exc', value === 2);
     d.onclick = () => {
       // Touch has no hover, so a tap must be able to mean "tell me about
       // this" -- the sheet carries require/exclude as explicit buttons.
       if (isTouch()) return openSheet(unitCard(c.key), 'unit', c.key);
-      // none -> required -> carry -> none. Marking a carry is how you tell
-      // the tool "this is the unit I am building items for".
-      const cur = state.get(c.key) || 0;
-      setUnitState(c.key, cur === 0 ? 1 : cur === 1 ? 3 : 0);
+      // none -> required -> none.
+      setUnitState(c.key, state.get(c.key) === 0 ? 1 : 0);
     };
     d.oncontextmenu = e => {
       e.preventDefault();
@@ -1759,7 +1694,7 @@ function applyFilter() {
   for (const d of $('pool').querySelectorAll('.u[data-key]')) {
     const c = DB.champions.find(x => x.key === d.dataset.key);
     const picked = state.get(c.key);
-    const hide = (!costOn.has(c.cost) && picked !== 1 && picked !== 3) ||
+    const hide = (!costOn.has(c.cost) && picked !== 1) ||
                  (q && !d.dataset.search.includes(q));
     d.classList.toggle('hide', hide);
     if (!hide) shown.set(d.dataset.group, (shown.get(d.dataset.group) || 0) + 1);
@@ -1777,7 +1712,7 @@ function updPickN() {
   let r = 0, x = 0;
   for (const champion of DB.champions) {
     const value = state.get(champion.key);
-    if (value === 1 || value === 3) r++;
+    if (value === 1) r++;
     else if (value === 2 || isGroupExcluded(champion)) x++;
   }
   $('pickN').textContent = `${r} required · ${x} excluded`;
@@ -1804,7 +1739,7 @@ function activeChips() {
   const req = [], exc = [];
   for (const c of DB.champions) {
     const v = state.get(c.key);
-    if (v === 1 || v === 3) req.push(c); else if (v === 2) exc.push(c);
+    if (v === 1) req.push(c); else if (v === 2) exc.push(c);
   }
   const byCost = (a, b) => a.cost - b.cost || a.name.localeCompare(b.name);
   for (const c of req.sort(byCost))
@@ -1959,7 +1894,7 @@ function renderEmblems() {
   });
 });
 $('sort').addEventListener('change', run);
-$('sort2').addEventListener('change', () => { sortTouchedByUser = true; run(); });
+$('sort2').addEventListener('change', run);
 $('effort').addEventListener('change', () => {
   updateRefineButton();
   run();
@@ -2360,12 +2295,8 @@ function sheetActions(kind, key) {
   }
   if (kind === 'unit') {
     const st = state.get(key) || 0;
-    // Touch has no right-click and no click-cycle, so each pick state needs
-    // its own button. Carry is a required unit you are also itemizing.
     return '<button class="sheetbtn' + (st === 1 ? ' on' : '') + '" data-act="req">' +
       (st === 1 ? 'Required \u2713' : 'Require') + '</button>' +
-      '<button class="sheetbtn' + (st === 3 ? ' on' : '') + '" data-act="cry">' +
-      (st === 3 ? 'Carry \u2713' : 'Carry') + '</button>' +
       '<button class="sheetbtn' + (st === 2 ? ' on' : '') + '" data-act="exc">' +
       (st === 2 ? 'Excluded \u2713' : 'Exclude') + '</button>';
   }
@@ -2468,7 +2399,7 @@ function onSheetAction(e) {
   }
   if (sheetKind === 'unit') {
     const st = state.get(sheetKey) || 0;
-    const want = act === 'req' ? 1 : act === 'cry' ? 3 : 2;
+    const want = act === 'req' ? 1 : 2;
     setUnitState(sheetKey, st === want ? 0 : want);
   } else {
     const cur = reqTraits.find(r => r.key === sheetKey);
@@ -2540,22 +2471,19 @@ function buildSearchOptions() {
   const reqIdx = [], poolIdx = [];
   DB.champions.forEach((c, i) => {
     const s = state.get(c.key);
-    if (s === 1 || s === 3) reqIdx.push(i);
+    if (s === 1) reqIdx.push(i);
     else if (s === 2 || isGroupExcluded(c)) return;
     else if (costOn.has(c.cost)) poolIdx.push(i);
   });
   const tkeys = Object.keys(DB.traits);
-  const engine = localSearchEnabled() ? 'local' : 'hybrid';
   return {
     size, maxWaste: +$('waste').value, reqIdx, poolIdx, emblems: [...emblems],
     reqTraits: reqTraits.map(r => ({ t: tkeys.indexOf(r.key), n: r.n }))
                         .filter(r => r.t >= 0),
     muted: [...muted].map(k => tkeys.indexOf(k)).filter(t => t >= 0),
     sortMode: $('sort').value, sortMode2: $('sort2').value,
-    effort, engine,
-    // Unlike Deep DFS, an anytime stochastic search must always have a wall-clock
-    // bound. Ten seconds is its deepest opt-in budget.
-    timeBudgetMs: engine === 'local' && !settings.timeBudgetMs ? 10000 : settings.timeBudgetMs,
+    effort, engine: 'hybrid',
+    timeBudgetMs: settings.timeBudgetMs,
     limit: 100, uniq: true,
     // The solver's cost is superlinear in rows returned (each no-good cut makes
     // the next solve harder), so we ask it for a small proven frontier and let
@@ -2566,7 +2494,6 @@ function buildSearchOptions() {
     // global top 100; retained signatures carry their best found alternates.
     returnN: 100,
     shards: Math.min(NW, settings.workers),
-    ...(engine === 'local' ? { seed: 0x18c0ffee } : {}),
   };
 }
 
@@ -2590,8 +2517,8 @@ function dispatchSearch(generation, opts, key) {
   recordMetric('workerRuns');
   W.forEach((worker, shard) =>
     worker.postMessage({ type: 'search', id, opts: { ...opts, shard } }));
-  if (opts.engine !== 'local') ensureSolver();
-  if (opts.engine !== 'local' && solverWorker && !solverBroken) {
+  ensureSolver();
+  if (solverWorker && !solverBroken) {
     queueMainSolver({ type: 'search', id, opts });
   }
 }
@@ -2624,7 +2551,7 @@ async function executeSearch(generation) {
     return;
   }
 
-  ensureWorkers(opts.shards, opts.engine, () => dispatchSearch(generation, opts, key));
+  ensureWorkers(opts.shards, () => dispatchSearch(generation, opts, key));
 }
 
 function run(immediate = false) {
@@ -2719,8 +2646,7 @@ function refreshUpgradeSurface() {
 }
 
 function syncAllUpgradeTriggers() {
-  const localOnly = localSearchEnabled() || renderedContext?.opts?.engine === 'local';
-  const disabled = localOnly || upgradeIsBusy();
+  const disabled = upgradeIsBusy();
   for (const button of $('list').querySelectorAll('.upgradepath')) {
     const card = button.closest('.comp');
     if (card?.__context) button.dataset.context = card.__context.token;
@@ -2728,9 +2654,6 @@ function syncAllUpgradeTriggers() {
       && button.dataset.sig === upgradeState.signature
       && button.dataset.context === upgradeState.context.token);
     button.disabled = disabled;
-    button.title = localOnly
-      ? 'Unavailable in the experimental local-search-only experience.'
-      : '';
     button.setAttribute('aria-expanded', String(active));
   }
 }
@@ -2995,7 +2918,6 @@ function renderUpgradeRows(message) {
 }
 
 function openUpgrade(button) {
-  if (localSearchEnabled() || renderedContext?.opts?.engine === 'local') return;
   if (upgradeIsBusy()) {
     syncAllUpgradeTriggers();
     return;
@@ -3319,8 +3241,7 @@ function syncPinState(card, selected) {
 function syncRequiredPortraits(card) {
   for (const portrait of card.querySelectorAll('.uc[data-key]')) {
     const v = state.get(portrait.dataset.key);
-    portrait.classList.toggle('req', v === 1 || v === 3);
-    portrait.classList.toggle('carry', v === 3);
+    portrait.classList.toggle('req', v === 1);
   }
 }
 
@@ -3425,54 +3346,7 @@ function render(m, context = null) {
   }
 
   reconcileResultCards(m.rows);
-  renderCompBar();
   if (!m.partial) renderSelectedComps();
-}
-
-// The comp bar answers the question the results list cannot: given the units
-// you said you are itemizing, what item package are you actually building, and
-// does anything on the board change that? It reads declared carries only --
-// guessing intent from the role field is what made this wrong for Zyra.
-function declaredCarries() {
-  const keys = [];
-  for (const [key, value] of state) if (value === 3) keys.push(key);
-  return keys;
-}
-
-function renderCompBar() {
-  const bar = $('compBar');
-  if (!bar || typeof CompQuality === 'undefined') return;
-  const carries = declaredCarries();
-  if (!carries.length) { bar.hidden = true; bar.innerHTML = ''; return; }
-
-  // Evaluate over every pinned unit, not just the carries: a required unit can
-  // supply free Shred/Sunder (Kog'Maw's Caustic) that changes the item plan
-  // even though it never holds an item itself.
-  const pinned = [];
-  for (const champion of DB.champions) {
-    const value = state.get(champion.key);
-    if (value === 1 || value === 3) pinned.push(champion.key);
-  }
-  const indexes = pinned
-    .map(key => DB.champions.findIndex(c => c.key === key))
-    .filter(i => i >= 0);
-  const quality = CompQuality.evaluate(DB, indexes, null, null, carries);
-  const nameOf = key => (DB.champions.find(c => c.key === key) || {}).name;
-  // A declared tank reserves items but is not who you build around, so the
-  // headline names the damage carries and the item plan names the tank.
-  const names = (quality.carries.length ? quality.carries : carries)
-    .map(nameOf).filter(Boolean);
-  const lead = quality.carries.length ? 'Building around' : 'Itemizing';
-
-  const bits = [`<span class="cb-l">${lead}</span> ${names.join(' + ')}`,
-    `<span class="cb-l">Items</span> ${quality.itemPlan}`];
-  // Only item-plan notes belong here. Board-shape notes (frontline/backline)
-  // describe a full 8-unit board, not the 1-2 carries you declared.
-  const warn = quality.notes.filter(n => /Shred|Sunder|freed by/.test(n));
-  bar.className = 'compbar' + (quality.itemCoherent ? '' : ' warn');
-  bar.innerHTML = bits.join('<span class="cb-sep">·</span>') +
-    (warn.length ? `<span class="cb-sep">·</span><span class="cb-w">${warn[0]}</span>` : '');
-  bar.hidden = false;
 }
 
 // The selected section sits above the results and survives re-searching: these
