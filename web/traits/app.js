@@ -1664,10 +1664,10 @@ function addUnit(el, c, group) {
     d.dataset.search = (c.name + ' ' + c.traits.map(t => DB.traits[t]?.name || t).join(' ')).toLowerCase();
     d.title = c.name + ' — ' + c.traits.map(t => DB.traits[t]?.name || t).join(', ');
     const unlockBadge = c.unlock?.desc
-      ? '<span class="unlockbadge" title="Unlock condition in unit details">Unlock</span>'
+      ? unlockBadgeHtml()
       : '';
     const collabBadge = activeCollabGroup && c.traits.includes('Collab')
-      ? '<span class="collab-badge" title="Collab in this game">Collab</span>' : '';
+      ? collabBadgeHtml() : '';
     d.innerHTML = `<img loading="lazy" src="${c.icon}" alt="">
       ${portraitRoleBadge(c)}${cornerBadges(unlockBadge + collabBadge)}<span class="cst c${c.cost}">${c.cost}</span><span class="nm">${c.name}</span>`;
     const value = isGroupExcluded(c) ? 2 : (state.get(c.key) || 0);
@@ -3027,13 +3027,29 @@ function cornerBadges(html) {
   return html ? `<span class="cornerbadges">${html}</span>` : '';
 }
 
+// Padlock: the champion must be unlocked in-game (details in the unit card).
+const PADLOCK_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true">' +
+  '<path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' +
+  '<rect x="3" y="7" width="10" height="7.5" rx="1.6" fill="currentColor"/></svg>';
+function unlockBadgeHtml() {
+  return `<span class="unlockbadge" title="Must be unlocked in-game. See unit details." ` +
+    `aria-label="Unlockable">${PADLOCK_SVG}</span>`;
+}
+
+// Collab: the active group's champions carry the Collab trait icon.
+function collabBadgeHtml() {
+  const icon = DB.traits.Collab?.icon;
+  return `<span class="collab-badge" title="Collab in this game" aria-label="Collab">` +
+    (icon ? `<img src="${icon}" alt="">` : 'C') + '</span>';
+}
+
 function unitPortrait(c) {
   const req = state.get(c.key) === 1 ? ' req' : '';
-  const collabBadge = activeCollabGroup && c.traits.includes('Collab')
-    ? '<span class="collab-badge" title="Collab in this game">Collab</span>' : '';
+  // Result boards show only the padlock; Collab is already visible in the trait pills.
+  const unlockBadge = c.unlock?.desc ? unlockBadgeHtml() : '';
   return `<span class="uc k${c.cost}${req}" data-key="${c.key}" ` +
     `title="${c.name} — click to ${req ? 'clear requirement' : 'require'}">` +
-    `<img loading="lazy" src="${c.icon}" alt="${c.name}">${portraitRoleBadge(c)}${cornerBadges(collabBadge)}` +
+    `<img loading="lazy" src="${c.icon}" alt="${c.name}">${portraitRoleBadge(c)}${cornerBadges(unlockBadge)}` +
     `<span class="un">${c.name}</span></span>`;
 }
 

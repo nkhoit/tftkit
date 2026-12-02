@@ -263,10 +263,12 @@ button:hover{border-color:var(--acc2)}
 .rtype.ap{border-color:#6056a0}.rtype.dual{border-color:#4d7180}
 .cornerbadges{position:absolute;z-index:2;right:2px;top:2px;display:flex;flex-direction:column;
   align-items:flex-end;gap:2px;pointer-events:none}
-.unlockbadge{padding:1px 3px;border:1px solid #8a6c38;
-  border-radius:4px;background:#17120be8;color:#ffe0a3;font-size:7px;line-height:1.2;font-weight:800}
-.collab-badge{padding:1px 3px;border:1px solid #53d884;
-  border-radius:4px;background:#092315ed;color:#9cf4b5;font-size:7px;line-height:1.2;font-weight:800}
+.unlockbadge,.collab-badge{display:grid;place-items:center;width:16px;height:16px;box-sizing:border-box;
+  border-radius:50%;box-shadow:0 1px 3px #000b}
+.unlockbadge{border:1px solid #8a6c38;background:#17120bee;color:#ffd27a}
+.unlockbadge svg{width:10px;height:10px;display:block}
+.collab-badge{border:1px solid #53d884;background:#092315f0;color:#9cf4b5;font-size:8px;font-weight:800}
+.collab-badge img{width:12px;height:12px;display:block;object-fit:contain}
 .teamprofile{display:inline-flex;align-items:center;margin-top:6px;overflow:hidden;
   border:1px solid #303a49;border-radius:11px;background:#171d28;color:#9da7b6;
   font-size:11px;line-height:1.3;white-space:nowrap}

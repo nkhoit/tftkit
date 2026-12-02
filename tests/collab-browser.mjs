@@ -57,8 +57,9 @@ async function selectCollabBoard(session) {
     const card = document.querySelector('#list .comp');
     return card && [...card.querySelectorAll('.tb')].some(pill => /3\\s*Collab/.test(pill.textContent));
   })()`), 60000);
-  assert.ok(await session.cdp.evaluate(
-    `document.querySelectorAll('#list .comp .uc .collab-badge').length >= 3`));
+  // Result boards show Collab through the trait pill only, not as a portrait badge.
+  assert.equal(await session.cdp.evaluate(
+    `document.querySelectorAll('#list .comp .uc .collab-badge').length`), 0);
   await session.cdp.evaluate(`document.querySelector('#list .comp').scrollIntoView()`);
 }
 
@@ -117,15 +118,25 @@ test('Collab group picker narrows by portraits on mobile and desktop',
       assert.equal(corner.stacked, true);
       assert.equal(corner.sameRight, true);
       await selectCollabBoard(session);
-      // On a required unit, the Collab badge sits below the corner checkmark, not on it.
-      const clear = await session.cdp.evaluate(`(() => {
-        const tile = document.querySelector('#list .comp .uc.req .collab-badge')?.closest('.uc');
-        if (!tile) return 'no required collab tile';
-        const mark = getComputedStyle(tile, '::before');
-        const markBottom = tile.getBoundingClientRect().top + parseFloat(mark.top) + parseFloat(mark.height);
-        return tile.querySelector('.collab-badge').getBoundingClientRect().top >= markBottom - 0.5 ? 'ok' : 'overlap';
-      })()`);
-      assert.equal(clear, 'ok');
+      // Picker badges are icons: Collab uses the trait icon, Unlock a padlock.
+      const icons = JSON.parse(await session.cdp.evaluate(`JSON.stringify((() => {
+        const sona = document.querySelector('.u[data-key="DA_Sona19"]');
+        return {
+          collabImg: !!sona.querySelector('.collab-badge img[src*="Collab"]'),
+          padlock: !!sona.querySelector('.unlockbadge svg'),
+          text: sona.querySelector('.cornerbadges').textContent.trim(),
+        };
+      })())`));
+      assert.deepEqual(icons, { collabImg: true, padlock: true, text: '' });
+      // Result-board portraits: padlock for unlockable units, never a Collab badge.
+      const boardTile = JSON.parse(await session.cdp.evaluate(`JSON.stringify((() => {
+        const sona = DB.champions.find(c => c.key === 'DA_Sona19');
+        const plain = DB.champions.find(c => !c.unlock && c.traits.includes('Collab') && c.key !== 'DA_Sona19');
+        const a = unitPortrait(sona), b = unitPortrait(plain);
+        return { sonaLock: a.includes('unlockbadge'), sonaCollab: a.includes('collab-badge'),
+          plainLock: b.includes('unlockbadge'), plainCollab: b.includes('collab-badge') };
+      })())`));
+      assert.deepEqual(boardTile, { sonaLock: true, sonaCollab: false, plainLock: false, plainCollab: false });
       const mobileActive = await screenshot(session, 'tft-collab-mobile-active.png');
 
       await session.cdp.call('Emulation.clearDeviceMetricsOverride');
