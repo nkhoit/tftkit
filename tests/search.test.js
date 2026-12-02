@@ -33,6 +33,30 @@ function loadWorker() {
   };
 }
 
+test('K/DA trait requirements are satisfied by the default two-star weights', () => {
+  const send = loadWorker();
+  const db = {
+    traits: { KDA: { key: 'KDA', name: 'K/DA', countBy: 'stars', bp: [3, 5], styles: [] } },
+    champions: [
+      { key: 'a', name: 'A', cost: 1, traits: ['KDA'] },
+      { key: 'b', name: 'B', cost: 1, traits: ['KDA'] },
+      { key: 'c', name: 'C', cost: 1, traits: ['KDA'] },
+    ],
+  };
+  send({ type: 'init', db });
+  const result = send({
+    type: 'search', id: 1,
+    opts: {
+      size: 3, maxWaste: 10, reqIdx: [0, 1, 2], poolIdx: [], emblems: [],
+      reqTraits: [{ t: 0, n: 5 }], muted: [], sortMode: 'live',
+      sortMode2: 'cost', limit: 10, returnN: 10, shards: 1, shard: 0,
+    },
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.rows.length, 1);
+  assert.equal(result.rows[0].active.find(([trait]) => trait === 0)[1], 6);
+});
+
 test('an emblem contributes a trait point', () => {
   const send = loadWorker();
   const db = {
@@ -529,6 +553,8 @@ test('search cache keys normalize unordered options', () => {
     searchCacheKey('data-v1', { ...base, effort: 'deep' }));
   assert.equal(searchCacheKey('data-v1', base), searchCacheKey('data-v1', { ...base, engine: 'hybrid' }));
   assert.notEqual(searchCacheKey('data-v1', base), searchCacheKey('data-v2', base));
+  assert.notEqual(searchCacheKey('data-v1', { ...base, stars: { Ahri: 3 } }),
+    searchCacheKey('data-v1', base));
 });
 
 test('cached search status identifies its source', () => {

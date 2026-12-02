@@ -357,6 +357,15 @@ def add_collab_data(data, combos_path=None):
     return data
 
 
+def apply_count_semantics(data):
+    """Apply configured trait contribution semantics to one built or cached set."""
+    for key, count_by in CONFIG.TRAIT_COUNT_BY.items():
+        if key not in data.get("traits", {}):
+            raise ValueError(f"configured countBy trait {key!r} is missing")
+        data["traits"][key]["countBy"] = count_by
+    return data
+
+
 def build(out_path=None):
     versions, versions_fetched = _json_source(
         "versions", CONFIG.DATA_DRAGON_VERSIONS)
@@ -670,6 +679,7 @@ def build(out_path=None):
             "fetchTimesUtc": source_dates,
         },
     }
+    apply_count_semantics(data)
     add_collab_data(data)
 
     print(f"Data Dragon {version}: {len(champions)} champions; "
@@ -720,6 +730,36 @@ def build(out_path=None):
     return data
 
 
+def write_count_semantics_only(out_path=None):
+    """Patch configured count semantics into cached JSON without source fetches."""
+    out = Path(out_path or DEFAULT_OUT).resolve()
+    data = json.loads(out.read_text(encoding="utf-8"))
+    apply_count_semantics(data)
+    content = json.dumps(data, separators=(",", ":"), ensure_ascii=False)
+    tmp = out.with_suffix(out.suffix + ".tmp")
+    tmp.write_text(content, encoding="utf-8")
+    precomputed = out.parent / "precomputed-default.json"
+    precomputed_tmp = precomputed.with_suffix(precomputed.suffix + ".tmp")
+    import subprocess
+    try:
+        subprocess.run(["node", str(HERE / "precompute_default.js"),
+                        "--data", str(tmp), "--out", str(precomputed_tmp)],
+                       check=True)
+        os.replace(tmp, out)
+        os.replace(precomputed_tmp, precomputed)
+    except Exception:
+        for path in (tmp, precomputed_tmp):
+            if path.exists():
+                path.unlink()
+        raise
+    if out == DEFAULT_OUT.resolve():
+        compatibility = HERE / "web" / "traits"
+        (compatibility / "data.json").write_bytes(out.read_bytes())
+        (compatibility / "precomputed-default.json").write_bytes(precomputed.read_bytes())
+    print(f"wrote {out}: configured trait count semantics; refreshed {precomputed}")
+    return data
+
+
 def refresh_trait_text(data):
     """Recompute trait lead/tiers for an existing build from the cached sources."""
     lol_body, _ = _get_cached("lolchess", CONFIG.LOLCHESS_PAGE)
@@ -761,10 +801,14 @@ if __name__ == "__main__":
                         help="add cached Collab groups to the existing Set 19 build without network access")
     parser.add_argument("--collab-source", default=None,
                         help="captured LoLChess Collab JSON, defaults to TMPDIR/tft19-cache")
+    parser.add_argument("--count-semantics-only", action="store_true",
+                        help="apply configured trait count semantics and regenerate the default offline")
     parser.add_argument("--trait-text-only", action="store_true",
                         help="refresh trait lead/tier text in the existing Set 19 build from cached sources")
     args = parser.parse_args()
-    if args.trait_text_only:
+    if args.count_semantics_only:
+        write_count_semantics_only(args.out)
+    elif args.trait_text_only:
         out = Path(args.out or DEFAULT_OUT).resolve()
         base = json.loads(out.read_text(encoding="utf-8"))
         report = refresh_trait_text(base)

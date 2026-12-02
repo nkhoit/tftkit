@@ -30,7 +30,7 @@ function defaultOptions() {
 }
 
 test('precomputed landing result matches data and search versions', () => {
-  const version = `${SearchUtils.algorithmVersion}:${data.builtAt}`;
+  const version = `${SearchUtils.algorithmVersion}:${data.builtAt}:star-count-v1`;
   assert.equal(precomputed.schemaVersion, 1);
   assert.equal(precomputed.algorithmVersion, SearchUtils.algorithmVersion);
   assert.equal(precomputed.dataBuiltAt, data.builtAt);

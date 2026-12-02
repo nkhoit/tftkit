@@ -54,6 +54,32 @@ test('shared roster validation rejects impossible boards', () => {
     ['form-a', 'form-b'], { size: 2 }).error, /shared-form/);
 });
 
+test('K/DA totals use default and explicit star levels for active tiers', () => {
+  const ahri = tables.championIndex.get('DA_19_Ahri');
+  const evelynn = tables.championIndex.get('DA_Evelynn19');
+  const trait = tables.traitIndex.get('KDA');
+  const defaults = BoardScore.scoreRoster(data, tables, [ahri, evelynn], [], []);
+  assert.deepEqual(defaults.active.find(([index]) => index === trait), [trait, 4, 0]);
+
+  const explicit = BoardScore.scoreRoster(data, tables, [ahri, evelynn], [], [], {
+    DA_19_Ahri: 3,
+    DA_19_Evelynn: 2,
+  });
+  assert.deepEqual(explicit.active.find(([index]) => index === trait), [trait, 5, 1]);
+});
+
+test('K/DA star weights flow through roster validation and emblem stays +1', () => {
+  const roster = ['DA_19_Ahri', 'DA_Evelynn19'];
+  const result = BoardScore.validateRoster(data, tables, roster, {
+    size: 2,
+    stars: { DA_19_Ahri: 3, DA_Evelynn19: 2 },
+    emblems: ['KDA'],
+  });
+  assert.equal(result.error, undefined);
+  const trait = tables.traitIndex.get('KDA');
+  assert.equal(result.row.active.find(([index]) => index === trait)[1], 6);
+});
+
 test('shared validation handles weighted slots and trait points', () => {
   const fixture = {
     traits: { Example: { key: 'Example', bp: [2], styles: [{ style: 'bronze', min: 2 }] } },

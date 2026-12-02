@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const SavedSearches = require('../web/traits/saved-searches.js');
+const ShareState = require('../web/traits/share-state.js');
 
 function storage() {
   const values = new Map();
@@ -20,6 +21,15 @@ test('saved searches persist, deduplicate, and rename matching state', () => {
   assert.equal(entries.length, 1);
   assert.equal(entries[0].name, 'Renamed');
   assert.equal(entries[0].updatedAt, 2);
+});
+
+test('saved searches retain explicit star selections in their share token', async () => {
+  const store = storage();
+  const state = { v: 2, set: '19', r: ['DA_19_Ahri'], st: { DA_19_Ahri: 3 } };
+  const token = await ShareState.encode(state);
+  SavedSearches.upsert(store, { name: 'K/DA three-star', token }, 1);
+  const restored = await ShareState.decode(SavedSearches.load(store)[0].token);
+  assert.deepEqual(restored, state);
 });
 
 test('saved searches retain only the newest bounded set', () => {

@@ -148,6 +148,9 @@
       limit: options.limit,
       returnN: options.returnN,
     };
+    const stars = Object.fromEntries(Object.entries(options.stars || {})
+      .sort(([a], [b]) => a.localeCompare(b)));
+    if (Object.keys(stars).length) canonical.stars = stars;
     return JSON.stringify(canonical);
   }
 

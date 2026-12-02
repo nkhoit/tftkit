@@ -4,7 +4,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..', '..');
 const source = path.join(root, 'web', 'traits');
 const target = path.join(root, 'api', 'generated');
-const files = ['search-utils.js', 'board-score.js', 'collab.js'];
+const files = ['search-utils.js', 'trait-count.js', 'board-score.js', 'collab.js'];
 
 fs.mkdirSync(target, { recursive: true });
 for (const file of files) {

@@ -1,10 +1,11 @@
 // solver-worker.js — proves the optimum with HiGHS and enumerates a small frontier.
 
 importScripts(
-  'search-utils.js?v=milp-hybrid-v9',
+  'search-utils.js?v=kda-stars-1',
+  'trait-count.js?v=kda-stars-1',
   'solver-status.js?v=milp-hybrid-v9',
-  'board-score.js?v=milp-hybrid-v9',
-  'lp-model.js?v=milp-hybrid-v9',
+  'board-score.js?v=kda-stars-1',
+  'lp-model.js?v=kda-stars-1',
   'vendor/highs.js');
 
 let DB = null;
@@ -51,6 +52,7 @@ function validatedRow(roster, opts) {
     size: opts.size,
     emblems: opts.emblems,
     muted: opts.muted,
+    stars: opts.stars,
   });
   if (validated.error || validated.row.waste > opts.maxWaste) return null;
 

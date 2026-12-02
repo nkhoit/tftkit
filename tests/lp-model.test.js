@@ -39,7 +39,7 @@ function score(roster, opts = {}) {
   let gold = 0, slots = 0;
   for (const c of roster) {
     gold += T.cost[c] * 3; slots += T.slots[c];
-    for (const [t, p] of T.points[c]) counts[t] += p;
+    for (const [t, p] of BoardScore.pointsForChampion(T, c, opts.stars)) counts[t] += p;
   }
   const muted = new Set(opts.muted || []);
   let live = 0, waste = 0, tierSum = 0;
@@ -65,12 +65,13 @@ function runDFS(opts, timeBudgetMs = 4000) {
   ctx.self = ctx; ctx.globalThis = ctx; ctx.importScripts = () => {};
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(WEB, 'search-utils.js'), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(path.join(WEB, 'trait-count.js'), 'utf8'), ctx);
   vm.runInContext(fs.readFileSync(path.join(WEB, 'worker.js'), 'utf8'), ctx);
   ctx.DBIN = db;
   vm.runInContext('init(DBIN)', ctx);
   ctx.OPTS = {
     size: opts.size, maxWaste: opts.maxWaste, reqIdx: opts.reqIdx || [],
-    poolIdx: opts.poolIdx || allPool, emblems: opts.emblems || [],
+    poolIdx: opts.poolIdx || allPool, emblems: opts.emblems || [], stars: opts.stars || {},
     limit: 100, returnN: 100, sortMode: opts.sortMode || 'live',
     sortMode2: 'cost', muted: opts.muted || [], reqTraits: opts.reqTraits || [],
     effort: 'deep', shards: 1, shard: 0, timeBudgetMs,
@@ -149,7 +150,28 @@ test('solver never scores below the DFS on plain queries', { timeout: 300000 }, 
   }
 });
 
-test('solver honours required units, traits, pool and emblems', { timeout: 300000 }, async () => {
+test('LP K/DA requirement uses star coefficients and fits three default units',
+  { timeout: 120000 }, async () => {
+    const kda = T.traitIndex.get('KDA');
+    const indexes = ['DA_Lillia19', 'DA_Neeko19', 'DA_Gragas19']
+      .map(key => T.championIndex.get(key));
+    assert.ok(indexes.every(Number.isInteger));
+    const opts = {
+      size: 3, maxWaste: 10, poolIdx: indexes, reqIdx: indexes,
+      reqTraits: [{ t: kda, n: 5 }], emblems: [], muted: [],
+    };
+    const built = LpModel.buildLP(db, { ...opts, bonus: 0, tables: T });
+    for (const index of indexes) assert.match(built.lp, new RegExp(`2 x${index}`));
+    assert.match(built.lp, new RegExp(`rt0: \\+1 n${kda} >= 5`));
+
+    const result = await solveBest(opts);
+    if (!result) return; // optional HiGHS dependency
+    assert.deepEqual(result.roster, indexes.slice().sort((a, b) => a - b));
+    assert.ok(result.sc.counts[kda] >= 5);
+    assert.equal(result.sc.counts[kda], 6);
+  });
+
+ test('solver honours required units, traits, pool and emblems', { timeout: 300000 }, async () => {
   const h = await solver();
   if (!h) return;
   const invoker = T.traitKeys.indexOf('Invoker');

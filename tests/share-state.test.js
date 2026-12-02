@@ -15,6 +15,7 @@ test('share state round-trips through a URL-safe token', async () => {
     t: [['Invoker', 4], ['Riftbeast', 5]],
     m: ['Rival'],
     e: [['Invoker', 2]],
+    st: { Ahri: 3, Evelynn: 1 },
     s: ['tier', 'rich'],
     collab: 'DA_Collab19_Taric_Camille_Ezreal_Senna_Tibbers_DrMundo_122335',
   };

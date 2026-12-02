@@ -164,12 +164,13 @@ test('v7 assets revalidate without weakening immutable vendor caching', () => {
   const config = JSON.parse(read('staticwebapp.config.json'));
   const routes = config.routes.map(route => route.route);
 
-  assert.match(html, /style\.css\?v=declutter-1/);
-  assert.match(html, /search-utils\.js\?v=set19-16.23.1/);
+  assert.match(html, /style\.css\?v=kda-stars-1/);
+  assert.match(html, /search-utils\.js\?v=kda-stars-1/);
+  assert.match(html, /trait-count\.js\?v=kda-stars-1/);
   assert.match(html, /solver-scheduler\.js\?v=set19-16.23.1/);
-  assert.match(html, /app\.js\?v=declutter-1/);
+  assert.match(html, /app\.js\?v=kda-stars-1/);
   assert.match(html, /set-selection\.js\?v=coexist-2/);
-  assert.match(app, /solver-worker\.js\?v=set19-16.23.1/);
+  assert.match(app, /solver-worker\.js\?v=kda-stars-1/);
   assert.ok(routes.indexOf('/traits/vendor/*') < routes.indexOf('/traits/*'));
   assert.equal(
     config.routes.find(route => route.route === '/traits/vendor/*')

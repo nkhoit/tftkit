@@ -28,10 +28,11 @@
 (function (root, factory) {
   const api = factory(
     root.SearchUtils || require('./search-utils.js'),
-    root.BoardScore || require('./board-score.js'));
+    root.BoardScore || require('./board-score.js'),
+    root.TraitCount || require('./trait-count.js'));
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LpModel = api;
-}(typeof self !== 'undefined' ? self : globalThis, function (SU, BoardScore) {
+}(typeof self !== 'undefined' ? self : globalThis, function (SU, BoardScore, TraitCount) {
   'use strict';
 
   const tables = BoardScore.tables;
@@ -80,14 +81,17 @@
     const emblemCounts = new Array(nT).fill(0);
     for (const emblem of opts.emblems || []) {
       const t = typeof emblem === 'string' ? T.traitIndex.get(emblem) : emblem;
-      if (t >= 0 && t < nT) emblemCounts[t]++;
+      if (t >= 0 && t < nT) {
+        const key = T.traitKeys[t];
+        emblemCounts[t] += TraitCount.emblemContribution(T.traits[key]);
+      }
     }
 
     // Which traits can appear at all given this pool? Modelling the rest just
     // feeds the solver dead columns.
     const contributors = new Map();          // trait -> [[champIdx, points]]
     for (const c of pool) {
-      for (const [t, p] of T.points[c]) {
+      for (const [t, p] of BoardScore.pointsForChampion(T, c, opts.stars)) {
         if (!contributors.has(t)) contributors.set(t, []);
         contributors.get(t).push([c, p]);
       }

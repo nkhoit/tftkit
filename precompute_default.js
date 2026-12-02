@@ -98,7 +98,8 @@ async function main() {
   result.ms = 0;
   result.effort = 'deep';
   result.proved = solver.proved;
-  const version = `${SearchUtils.algorithmVersion}:${db.builtAt || db.gameBuild || db.set}`;
+  const version = `${SearchUtils.algorithmVersion}:${db.builtAt || db.gameBuild || db.set}` +
+    (Object.values(db.traits).some(trait => trait.countBy === 'stars') ? ':star-count-v1' : '');
   const output = {
     schemaVersion: 1,
     algorithmVersion: SearchUtils.algorithmVersion,

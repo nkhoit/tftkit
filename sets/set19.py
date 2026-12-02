@@ -18,6 +18,10 @@ BLITZ_TRAITS = "https://utils.iesdev.com/static/json/tftTest/set19/en_us/traits"
 # Data Dragon owns existence, display name, shop cost, and icon. LoLChess
 # supplies traits, breakpoints/styles, stats, mana, role, unlock conditions, and
 # ability text. Blitz is an independent consistency check only.
+# These effects count each holder's star level rather than the number of units.
+# Riot's K/DA tooltip (copied by LoLChess Set 19): "K/DA champions release new songs based on their total star level."
+TRAIT_COUNT_BY = {"KDA": "stars"}
+
 STYLE_NAMES = {"bronze": "bronze", "silver": "silver", "gold": "gold",
                "chromatic": "chromatic"}
 BLITZ_STYLE_NAMES = {1: "bronze", 2: "silver", 3: "gold", 4: "gold",

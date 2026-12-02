@@ -269,6 +269,16 @@ button:hover{border-color:var(--acc2)}
 .unlockbadge svg{width:10px;height:10px;display:block}
 .collab-badge{border:1px solid #53d884;background:#092315f0;color:#9cf4b5;font-size:8px;font-weight:800}
 .collab-badge img{width:12px;height:12px;display:block;object-fit:contain}
+.starlevel{display:grid;place-items:center;min-width:16px;height:16px;padding:0 3px;box-sizing:border-box;
+  border:1px solid #c99f43;border-radius:8px;background:#231b0bf2;color:#ffe08a;
+  box-shadow:0 1px 3px #000b;font-size:9px;font-weight:900;line-height:1;letter-spacing:-1px}
+.starcontrols{margin-top:9px;padding-top:8px;border-top:1px solid #252d3a;color:#c3cad6}
+.starcontrols>span{display:block;font-weight:800;color:#eef2f7}
+.starchoices{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.starchoice{min-height:32px;padding:4px 9px;border:1px solid #384456;border-radius:7px;
+  background:#171d28;color:#bac4d2;font:inherit;font-weight:750;cursor:pointer}
+.starchoice.on{border-color:#d6ad52;background:#2c2414;color:#ffe08a}
+.starcontrols small{display:block;margin-top:5px;color:#8b94a3;font-size:10px}
 .teamprofile{display:inline-flex;align-items:center;margin-top:6px;overflow:hidden;
   border:1px solid #303a49;border-radius:11px;background:#171d28;color:#9da7b6;
   font-size:11px;line-height:1.3;white-space:nowrap}
@@ -465,6 +475,7 @@ button:hover{border-color:var(--acc2)}
   background:#10141c;border:1px solid #333c4d;border-radius:9px;padding:10px 11px;
   box-shadow:0 10px 34px #000a;font-size:11.5px;line-height:1.45;color:#c3cad6;
   opacity:0;pointer-events:none;transition:opacity .09s}
+#card.interactive{pointer-events:auto}
 #card.show, .sheetbody.show{opacity:1}
 #card .chd, .sheetbody .chd{display:flex;align-items:center;gap:8px;margin-bottom:7px}
 #card .chd img, .sheetbody .chd img{width:30px;height:30px;object-fit:contain;flex:none}
@@ -665,11 +676,13 @@ h2 .q:hover,h2 .q:focus{color:#3ddc84;border-color:#3ddc84;outline:none}
 .sheetwrap{position:fixed;inset:0;z-index:60;display:none}
 .sheetwrap.show{display:block}
 .sheetscrim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
-.sheet{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;
-  max-height:70vh;background:var(--panel,#151922);border-top:1px solid var(--line,#2a3040);
+.sheet{position:absolute;left:0;right:0;bottom:24px;display:flex;flex-direction:column;
+  height:70vh;max-height:70vh;background:var(--panel,#151922);border-top:1px solid var(--line,#2a3040);
   border-radius:14px 14px 0 0;box-shadow:0 -8px 28px rgba(0,0,0,.5);
   padding:6px 14px calc(14px + env(safe-area-inset-bottom));
   animation:sheetup .18s ease-out}
+.sheet::after{content:"";position:absolute;top:100%;left:0;right:0;height:24px;
+  background:var(--panel,#151922);pointer-events:none}
 @keyframes sheetup{from{transform:translateY(14px);opacity:.6}to{transform:none;opacity:1}}
 /* The header is the drag surface, so it needs enough height to grab. The
    grip stays centred while the close button sits in the corner. */
@@ -689,7 +702,8 @@ h2 .q:hover,h2 .q:focus{color:#3ddc84;border-color:#3ddc84;outline:none}
 .sheetbtn[disabled]{opacity:.4}
 /* Capped + internally scrollable: a full-height sheet is just a modal.
    overscroll-behavior stops a flick inside the sheet scrolling the page. */
-.sheetbody{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.sheetbody{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch}
 .sheetfoot{flex:none;display:flex;gap:8px;padding-top:10px}
 .sheetfoot[hidden]{display:none}
 .sheetbtn{flex:1;min-height:42px;border-radius:9px;border:1px solid var(--line,#2a3040);

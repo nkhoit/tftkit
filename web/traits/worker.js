@@ -1,7 +1,7 @@
 // worker.js — combinatorial board search with wasted-trait pruning.
 // Runs off the main thread so the UI stays responsive while sliders move.
 
-importScripts('search-utils.js?v=milp-hybrid-v9');
+importScripts('search-utils.js?v=kda-stars-1', 'trait-count.js?v=kda-stars-1');
 
 let DB = null;
 let TK = [];        // trait keys, indexed
@@ -36,9 +36,9 @@ function init(db) {
     SCORE1[i] = Number.isFinite(floor) ? floor : 32767;
     UNIQ[i] = SearchUtils.isUnique(db.traits[k]) ? 1 : 0;
   });
-  CTP = db.champions.map(c => c.traits
-    .map(k => [TI.get(k), (c.traitPoints || {})[k] || 1])
-    .filter(([t]) => t !== undefined));
+  CTP = db.champions.map(c => [...TraitCount.unitTraitPoints(c, db.traits)]
+    .map(([key, points]) => [TI.get(key), points])
+    .filter(([trait]) => trait !== undefined));
   CSLOT = Int16Array.from(db.champions, c => c.slots || 1);
   CGROUP = db.champions.map(c => c.group || null);
   TEAM_SIZE = TK.map(k => (db.traits[k].teamSize || []).slice().sort((a, b) => a.min - b.min));
@@ -78,6 +78,10 @@ function wasteOf(bp, n) {
 
 function search(o) {
   const { size, maxWaste, reqIdx, poolIdx, emblems, limit } = o;
+  const stars = o.stars || {};
+  CTP = DB.champions.map(c => [...TraitCount.unitTraitPoints(c, DB.traits, stars)]
+    .map(([key, points]) => [TI.get(key), points])
+    .filter(([trait]) => trait !== undefined));
   const reqTraits = o.reqTraits || [];   // [{t: traitIdx, n: minCount}]
 
   const nT = TK.length;
@@ -89,8 +93,8 @@ function search(o) {
   for (const emblem of emblems) {
     const trait = typeof emblem === 'string' ? TI.get(emblem) : emblem;
     if (trait >= 0 && trait < nT) {
-      counts[trait]++;
-      emblemCounts[trait]++;
+      counts[trait] += TraitCount.emblemContribution(DB.traits[TK[trait]]);
+      emblemCounts[trait] += TraitCount.emblemContribution(DB.traits[TK[trait]]);
     }
   }
 
