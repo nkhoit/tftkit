@@ -789,27 +789,30 @@ h2 .q:hover,h2 .q:focus{color:#3ddc84;border-color:#3ddc84;outline:none}
 .collab-selected{display:flex;gap:5px;flex-wrap:wrap;min-height:28px;margin:8px 0}
 .collab-selected span{display:inline-flex;align-items:center;gap:4px;padding:2px 6px;background:#1b3429;border:1px solid #347a50;border-radius:14px;font-size:10px}
 .collab-selected img{width:18px;height:18px;border-radius:4px}
-.collab-champions{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:5px;max-height:250px;overflow:auto;padding:2px}
-.collab-champ{position:relative;display:grid;justify-items:center;gap:3px;padding:4px 2px;color:var(--dim);font-size:9px;min-width:0}
-.collab-champ img{width:42px;height:42px;object-fit:cover;border-radius:6px;border-width:2px;border-style:solid}
-.collab-champ.selected{color:var(--txt);background:#193323}
-.collab-champ.selected img{box-shadow:0 0 0 2px var(--acc)}
+.collab-champions{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:6px;max-height:300px;overflow:auto;padding:2px}
+.collab-champ{padding:0;min-width:0;font:inherit;color:var(--txt)}
+/* Picked: same green check as a required unit in the main picker. */
+.collab-champ.picked{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.collab-champ.picked img{opacity:1}
+.collab-champ.picked::before{content:"\2713";position:absolute;z-index:3;top:2px;right:2px;
+  display:grid;place-items:center;width:16px;height:16px;box-sizing:border-box;
+  border:1px solid #b7f7cb;border-radius:50%;background:var(--acc);color:#fff;
+  box-shadow:0 1px 3px #000b;font-size:10px;font-weight:900;line-height:1;pointer-events:none}
+.collab-champ.picked .cornerbadges{top:20px}
 .collab-costhdr{grid-column:1/-1}
 /* Required markers own the corner; badges stack beneath them. */
 .u.req .cornerbadges,.uc.req .cornerbadges{top:20px}
-.collab-group-row img{border-width:2px;border-style:solid}
-.collab-cost{position:absolute;top:3px;right:4px;padding:0 4px;border-radius:5px;background:#111a;color:var(--txt);font-weight:800}
 .collab-matchline{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:10px 0;color:var(--dim);font-size:11px}
 .collab-matchline span{margin-right:auto}
 .collab-matches{display:grid;gap:4px;max-height:190px;overflow:auto;overscroll-behavior:contain}
 .collab-all{border-top:1px solid var(--edge);padding-top:12px}
 .collab-all summary{cursor:pointer;color:var(--acc2);font-size:12px}
 .collab-groups{display:grid;gap:6px;margin-top:10px}
-.collab-group-row{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:7px}
+.collab-group-row{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:7px;flex-wrap:wrap}
 .collab-group-row[aria-pressed=true]{border-color:var(--acc);background:#173020}
 .collab-group-row .label{min-width:54px;font-weight:700}
-.collab-group-row .portraits{display:flex;gap:3px;overflow:hidden}
-.collab-group-row img{width:30px;height:30px;object-fit:cover;border-radius:4px}
+.collab-group-row .portraits{display:flex;gap:4px;flex-wrap:wrap}
+.collab-group-row .uc{width:48px;height:48px}
 .collab-sheet footer{display:flex;justify-content:space-between;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--edge)}
 @media(max-width:820px){
   header{gap:7px;padding:8px 10px;flex-wrap:wrap}
@@ -819,9 +822,8 @@ h2 .q:hover,h2 .q:focus{color:#3ddc84;border-color:#3ddc84;outline:none}
   .collab-dialog{padding:0;place-items:end center}
   .collab-sheet{width:100%;max-height:88dvh;border-radius:16px 16px 0 0;padding:16px 14px calc(14px + env(safe-area-inset-bottom))}
   .collab-champions{grid-template-columns:repeat(5,minmax(0,1fr));max-height:31dvh}
-  .collab-champ{font-size:9px}
-  .collab-champ img{width:min(12vw,44px);height:min(12vw,44px)}
-  .collab-group-row img{width:28px;height:28px}
+  .collab-group-row .label{flex-basis:100%}
+  .collab-group-row .uc{width:calc((100% - 20px) / 6);max-width:52px;height:auto;aspect-ratio:1}
 }
 
 .compbar .cb-w{color:var(--red)}

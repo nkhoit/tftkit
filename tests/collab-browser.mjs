@@ -38,7 +38,7 @@ async function showNarrowedSheet(session) {
   await waitFor(() => session.cdp.evaluate(
     `!document.getElementById('collabDialog').hidden`));
   for (const key of uniqueGroup.champions.slice(0, 2)) {
-    await session.cdp.evaluate(`document.querySelector('.collab-champ[data-key="${key}"]').click()`);
+    await session.cdp.evaluate(`document.querySelector('.collab-champ[data-collab-key="${key}"]').click()`);
   }
   await waitFor(() => session.cdp.evaluate(
     `document.getElementById('collabMatchCount').textContent.startsWith('1 matching')`));
@@ -83,11 +83,11 @@ test('Collab group picker narrows by portraits on mobile and desktop',
       const costLook = JSON.parse(await session.cdp.evaluate(`JSON.stringify((() => {
         const heads = [...document.querySelectorAll('#collabChampions .costhdr')].map(h => h.textContent.trim());
         const mismatches = [];
-        for (const btn of document.querySelectorAll('#collabChampions .collab-champ')) {
-          const key = btn.dataset.key;
+        for (const btn of document.querySelectorAll('#collabChampions .collab-champ:not(.picked)')) {
+          const key = btn.dataset.collabKey;
           const main = document.querySelector('#grid .u[data-key="' + key + '"], .u[data-key="' + key + '"]');
           const want = main && getComputedStyle(main).borderTopColor;
-          const got = getComputedStyle(btn.querySelector('img')).borderTopColor;
+          const got = getComputedStyle(btn).borderTopColor;
           if (want && want !== got) mismatches.push(key + ':' + got + '!=' + want);
         }
         return { heads, mismatches };
@@ -95,6 +95,19 @@ test('Collab group picker narrows by portraits on mobile and desktop',
       assert.deepEqual(costLook.heads.map(h => h.replace(/\d+$/, '').trim()),
         ['1 cost', '2 cost', '3 cost', '4 cost', '5 cost']);
       assert.deepEqual(costLook.mismatches, []);
+      // Picker tiles reuse the unit-picker icons: role badge on every tile, padlock where unlockable.
+      const tileIcons = JSON.parse(await session.cdp.evaluate(`JSON.stringify((() => {
+        const tiles = [...document.querySelectorAll('#collabChampions .collab-champ')];
+        const unlockKeys = new Set(DB.champions.filter(c => c.unlock?.desc).map(c => c.key));
+        return {
+          roleBadgesMissing: tiles.filter(t => !t.querySelector('.rtype')
+            && portraitRoleBadge(DB.champions.find(c => c.key === t.dataset.collabKey))).length,
+          lockMismatch: tiles.filter(t => !!t.querySelector('.unlockbadge') !== unlockKeys.has(t.dataset.collabKey)).length,
+          groupRowRoles: document.querySelectorAll('#collabGroups .collab-group-row .uc .rtype').length > 0,
+          noDataKey: tiles.every(t => !t.hasAttribute('data-key')),
+        };
+      })())`));
+      assert.deepEqual(tileIcons, { roleBadgesMissing: 0, lockMismatch: 0, groupRowRoles: true, noDataKey: true });
       assert.equal(await session.cdp.evaluate(
         `document.querySelectorAll('#collabGroups .collab-group-row').length`), 40);
       assert.equal(await session.cdp.evaluate(
