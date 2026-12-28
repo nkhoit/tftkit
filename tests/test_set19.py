@@ -19,7 +19,7 @@ class TestSet19Data(unittest.TestCase):
     def test_set19_metadata_and_official_roster_distribution(self):
         self.assertEqual(self.data["set"], "set19")
         self.assertEqual(self.data["setName"], "Prismatic Tour")
-        self.assertEqual(self.data["gameBuild"], "16.23.1")
+        self.assertEqual(self.data["gameBuild"], "16.24.1")
         self.assertEqual(len(self.data["champions"]), 94)
         self.assertEqual(Counter(c["cost"] for c in self.data["champions"]),
                          {1: 15, 2: 18, 3: 16, 4: 22, 5: 19, 7: 4})
@@ -37,6 +37,9 @@ class TestSet19Data(unittest.TestCase):
         self.assertEqual(len(self.data["traits"]), 50)
         self.assertIn("MysticalInstrument", self.data["traits"])
         self.assertTrue(self.data["traits"]["MysticalInstrument"].get("nonScoring"))
+        for trait in self.data["traits"].values():
+            if trait.get("nonScoring"):
+                self.assertEqual(trait["tiers"], [], trait["key"])
         self.assertNotIn("Coven", self.data["traits"])
         for champion in self.data["champions"]:
             self.assertTrue(champion["traits"])
@@ -48,11 +51,23 @@ class TestSet19Data(unittest.TestCase):
         self.assertIn("LoLChess", self.data["source"])
         self.assertIn("Blitz", self.data["source"])
         self.assertTrue(all(c.get("icon", "").startswith(
-            "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/tft-champion/")
+            "https://ddragon.leagueoflegends.com/cdn/16.24.1/img/tft-champion/")
             for c in self.data["champions"]))
         unlocked = [c for c in self.data["champions"] if c.get("unlock")]
         self.assertTrue(unlocked)
         self.assertTrue(all(c["unlock"].get("desc") for c in unlocked))
+
+    def test_snapshot_matches_the_official_19_2_patch_notes(self):
+        """Values from Riot's 19.2 notes, including the December 18 update."""
+        champions = {c["key"]: c for c in self.data["champions"]}
+        self.assertIn("300/350/475", champions["DA_Annie19"]["ability"]["descResolved"])
+        self.assertIn("190/285/450", champions["DA_Jax19"]["ability"]["descResolved"])
+        self.assertIn("33/50/75", champions["DA_Ziggs19"]["ability"]["descResolved"])
+        self.assertEqual(champions["DA_Varus19"]["mana"], {"start": 30, "max": 65})
+        self.assertEqual(champions["DA_LeeSin19"]["stats"]["hp"], 1300)
+        self.assertEqual(champions["DA_DrMundo19"]["stats"]["armor"], 65)
+        self.assertIn("45%", self.data["traits"]["Hitmaker"]["tiers"][1])
+        self.assertIn("80%", self.data["traits"]["Arcanist"]["tiers"][2])
 
     def test_collab_groups_validate_and_leave_baseline_membership_sona_only(self):
         groups = self.data.get("collabGroups")

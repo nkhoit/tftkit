@@ -512,7 +512,7 @@ test('generated Set 19 data matches the official roster and sourced fields', () 
 
   assert.equal(data.set, 'set19');
   assert.equal(data.setName, 'Prismatic Tour');
-  assert.equal(data.gameBuild, '16.23.1');
+  assert.equal(data.gameBuild, '16.24.1');
   assert.equal(data.teamPlannerSet, null);
   assert.deepEqual(costs, { 1: 15, 2: 18, 3: 16, 4: 22, 5: 19, 7: 4 });
   assert.equal(data.champions.length, data.sourceAudit.dataDragonChampions);
@@ -529,7 +529,7 @@ test('generated Set 19 data matches the official roster and sourced fields', () 
   assert.match(setConfig, /SOURCE_MODE = "ddragon"/);
 
   for (const champion of data.champions) {
-    assert.match(champion.icon, /\/cdn\/16\.23\.1\/img\/tft-champion\//);
+    assert.match(champion.icon, /\/cdn\/16\.24\.1\/img\/tft-champion\//);
     assert.ok(champion.stats && champion.ability?.descResolved, `${champion.name} lacks sourced data`);
     assert.ok(champion.mana && Number.isFinite(champion.mana.max), `${champion.name} lacks sourced mana`);
     assert.ok(champion.traits.length);
@@ -537,7 +537,7 @@ test('generated Set 19 data matches the official roster and sourced fields', () 
     assert.equal(champion.teamPlannerCode, undefined, 'Set 19 planner IDs are not inferred');
   }
   for (const trait of Object.values(data.traits)) {
-    assert.match(trait.icon, /\/cdn\/16\.23\.1\/img\/tft-trait\//);
+    assert.match(trait.icon, /\/cdn\/16\.24\.1\/img\/tft-trait\//);
     assert.ok(['origin', 'class'].includes(trait.category));
     const bp = trait.bp || [];
     assert.deepEqual(bp, [...new Set(bp)].sort((a, b) => a - b));
@@ -551,6 +551,6 @@ test('generated Set 19 data matches the official roster and sourced fields', () 
 test('Set 19 trait icons use official Data Dragon assets', () => {
   const data = JSON.parse(read('web/traits/data.json'));
   for (const trait of Object.values(data.traits)) {
-    assert.match(trait.icon, /\/cdn\/16\.23\.1\/img\/tft-trait\//);
+    assert.match(trait.icon, /\/cdn\/16\.24\.1\/img\/tft-trait\//);
   }
 });
