@@ -587,6 +587,8 @@ def build(out_path=None):
             # official trait inventory, but do not offer it as a board goal.
             trait["bp"] = []
             trait["styles"] = []
+            trait["tiers"] = []
+            trait["effectSource"] = "lolchess"
             trait["nonScoring"] = True
             trait["note"] = "No Set 19 fieldable champion lists this progression trait."
         traits[key] = trait

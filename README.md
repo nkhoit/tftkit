@@ -144,10 +144,10 @@ selector remembers a choice and accepts `?set=18` for a shareable Set 18 URL.
 `web/traits/set-selection.js` owns the set registry. The top-level `data.json`
 and `precomputed-default.json` remain Set 19 compatibility aliases.
 
-Set 19 uses Riot [Data Dragon](https://ddragon.leagueoflegends.com/cdn/16.23.1/data/en_US/tft-champion.json)
+Set 19 uses Riot [Data Dragon](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/en_US/tft-champion.json)
 for the official roster, names, shop costs and icons. [LoLChess](https://lolchess.gg)
 supplies champion stats, mana, abilities, traits and breakpoints, cross-checked
-against Blitz. The current snapshot is Riot Data Dragon 16.23.1.
+against Blitz. The current snapshot is Riot Data Dragon 16.24.1 (TFT patch 19.2, including the December 18 update).
 
 ```bash
 python3 -m venv venv
